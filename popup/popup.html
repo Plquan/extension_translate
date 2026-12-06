@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="../icons/icon32.png" alt="">
+    <h1>Dịch Ảnh &amp; Văn Bản</h1>
+  </header>
+
+  <section class="card" id="pageCard">
+    <h2>Đọc truyện tranh</h2>
+    <button id="btnPage" class="primary wide" disabled>Dịch tất cả ảnh trên trang này</button>
+    <p id="pageStatus" class="muted center"></p>
+    <label class="radio"><input type="checkbox" id="autoSite" disabled> Tự động dịch khi mở <b id="siteName">trang này</b></label>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <label for="target">Dịch sang</label>
+      <select id="target"></select>
+    </div>
+    <textarea id="input" placeholder="Nhập hoặc dán văn bản cần dịch… (Ctrl+Enter để dịch)"></textarea>
+    <div class="row end">
+      <span id="detected" class="muted"></span>
+      <button id="btnTranslate" class="primary">Dịch</button>
+    </div>
+    <div id="output" class="output" hidden></div>
+    <div class="row end" id="outActions" hidden>
+      <button id="btnCopy">Sao chép</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Bộ dịch</h2>
+    <label class="radio"><input type="radio" name="engine" value="google"> Google Dịch (cần mạng)</label>
+    <label class="radio"><input type="radio" name="engine" value="ollama"> AI trên máy (Ollama) — không cần mạng</label>
+    <div id="ollamaBox" hidden>
+      <div class="row" style="margin-top:6px">
+        <label for="ollamaModel">Mô hình</label>
+        <input id="ollamaModel" type="text" spellcheck="false" placeholder="translategemma:4b">
+        <button id="btnCheck">Kiểm tra</button>
+      </div>
+      <p id="ollamaStatus" class="muted" style="margin-top:6px"></p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Ngôn ngữ chữ trong ảnh (OCR)</h2>
+    <p class="muted">Chọn đúng ngôn ngữ trong ảnh để nhận dạng chính xác. Chọn càng nhiều thì càng chậm. Dữ liệu được tải 1 lần (vài MB) rồi lưu lại.</p>
+    <div id="ocrLangs" class="grid"></div>
+  </section>
+
+  <section class="card">
+    <h2>Khi bôi đen văn bản</h2>
+    <label class="radio"><input type="radio" name="selMode" value="icon"> Hiện nút “Dịch” nhỏ</label>
+    <label class="radio"><input type="radio" name="selMode" value="instant"> Dịch ngay lập tức</label>
+    <label class="radio"><input type="radio" name="selMode" value="off"> Tắt</label>
+  </section>
+
+  <section class="card tips">
+    <h2>Cách dùng</h2>
+    <ul>
+      <li><b>Đọc truyện:</b> bấm <i>Dịch tất cả ảnh</i> ở trên, hoặc <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>. Ảnh tải thêm khi cuộn cũng tự dịch.</li>
+      <li><b>Dịch 1 ảnh:</b> chuột phải vào ảnh → <i>Dịch đè lên ảnh này</i>.</li>
+      <li><b>Dịch chữ:</b> bôi đen → bấm nút <i>Dịch</i>, hoặc nhấn <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>.</li>
+      <li>Trên ảnh đã dịch: <i>Gốc</i> để so sánh, <i>⤓</i> để tải ảnh về.</li>
+    </ul>
+  </section>
+
+  <div id="saved" class="saved" hidden>Đã lưu ✓</div>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

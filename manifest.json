@@ -1,0 +1,61 @@
+{
+  "manifest_version": 3,
+  "name": "Dịch Ảnh & Văn Bản",
+  "short_name": "Dịch Ảnh",
+  "version": "1.1.0",
+  "description": "Dịch chữ trong ảnh (vẽ đè bản dịch lên ảnh) và dịch văn bản bôi đen. Miễn phí, OCR chạy ngay trên máy.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "Dịch Ảnh & Văn Bản"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": [
+    "contextMenus",
+    "storage",
+    "offscreen",
+    "scripting",
+    "activeTab",
+    "declarativeNetRequestWithHostAccess"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content/content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "commands": {
+    "translate-selection": {
+      "suggested_key": {
+        "default": "Alt+Shift+T"
+      },
+      "description": "Dịch đoạn văn bản đang bôi đen"
+    },
+    "translate-page": {
+      "suggested_key": {
+        "default": "Alt+Shift+M"
+      },
+      "description": "Bật/tắt dịch tất cả ảnh trên trang (truyện tranh)"
+    }
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
+}
