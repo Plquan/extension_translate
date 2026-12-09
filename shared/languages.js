@@ -37,8 +37,7 @@ export const LANG_EN = {
 // Chưa có tiếng Việt: mô hình không có chữ Việt có dấu thanh.
 export const OCR_LANGS = [
   ['eng', 'Tiếng Anh'],
-  ['jpn', 'Tiếng Nhật (ngang)'],
-  ['jpn_vert', 'Tiếng Nhật (dọc – manga)'],
+  ['jpn', 'Tiếng Nhật'],
   ['chi_sim', 'Tiếng Trung Giản thể'],
   ['chi_tra', 'Tiếng Trung Phồn thể'],
   ['kor', 'Tiếng Hàn'],
@@ -65,7 +64,8 @@ export const DEFAULT_SETTINGS = {
 export async function getSettings() {
   const s = await chrome.storage.sync.get(DEFAULT_SETTINGS);
   // Bỏ mã không còn hỗ trợ (vd 'vie' đã lưu từ bản cũ)
-  if (Array.isArray(s.ocrLangs)) s.ocrLangs = s.ocrLangs.filter((c) => OCR_LANGS.some(([k]) => k === c));
+  // 'jpn_vert' (Nhật dọc) đã gộp vào 'jpn' — cùng một mô hình
+  if (Array.isArray(s.ocrLangs)) s.ocrLangs = s.ocrLangs.map((c) => (c === 'jpn_vert' ? 'jpn' : c)).filter((c) => OCR_LANGS.some(([k]) => k === c));
   if (!Array.isArray(s.ocrLangs) || s.ocrLangs.length === 0) s.ocrLangs = ['eng'];
   return s;
 }

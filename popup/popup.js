@@ -7,6 +7,15 @@ const OLLAMA_PRESETS = [
   ['qwen2.5:7b', 'Qwen2.5 7B Instruct'],
 ];
 const target = $('target');
+const srcSel = $('srcSel');
+let srcPref = 'eng'; // ngôn ngữ nguồn đã lưu trong cài đặt
+
+/** Hiện ngôn ngữ đang dùng cho trang (nếu có), không thì ngôn ngữ đã lưu. Không đụng vào khi đang mở danh sách. */
+function renderSrc(ocr) {
+  if (document.activeElement === srcSel) return;
+  const code = (ocr && ocr.langs && ocr.langs[0]) || srcPref;
+  if ([...srcSel.options].some((o) => o.value === code)) srcSel.value = code;
+}
 
 let savedTimer;
 async function save(patch) {
@@ -23,6 +32,20 @@ async function init() {
   for (const [code, name] of TRANSLATE_LANGS) target.add(new Option(name, code));
   target.value = settings.targetLang;
   target.onchange = () => save({ targetLang: target.value });
+
+  // Ô "Dịch từ": ngôn ngữ chữ trong ảnh. Luôn mở cho chọn; chọn tay thì dùng luôn, không tự nhận diện nữa.
+  for (const [code, name] of OCR_LANGS) srcSel.add(new Option(name, code));
+  srcPref = settings.ocrLangs[0];
+  renderSrc(null);
+  srcSel.onchange = async () => {
+    const code = srcSel.value;
+    srcPref = code;
+    srcSel.blur();
+    await save({ ocrLangs: [code] });
+    if (activeTab && tabOk) {
+      try { pageTile.render(await sendTab('ocrLang', 'set', { code })); } catch (_) { /* ignore */ }
+    }
+  };
 
   // Nút nổi trên trang. Bật lại → bỏ luôn trang hiện tại khỏi danh sách "ẩn trên trang này".
   const dockBox = $('dockEnabled');
@@ -102,40 +125,6 @@ async function sendTab(type, action, extra = {}) {
   }
 }
 
-// ─── Ô "Từ": ngôn ngữ chữ trong ảnh — tự nhận diện trên trang; chỉ mở cho chọn khi không nhận diện được ───
-const srcSel = $('srcSel');
-// Tên ngắn (bỏ phần trong ngoặc) cho vừa ô nằm ngang
-const ocrName = (langs) => langs
-  .map((c) => (OCR_LANGS.find(([k]) => k === c) || [c, c])[1].replace(/\s*\(.*\)$/, ''))
-  .join(' + ');
-
-function renderSrc(ocr) {
-  const editable = !!ocr && (ocr.failed || ocr.source === 'manual');
-  if (document.activeElement === srcSel && editable) return; // đang mở danh sách chọn → đừng dựng lại
-  srcSel.textContent = '';
-  srcSel.disabled = !editable;
-  srcSel.classList.toggle('need', !!(ocr && ocr.failed));
-  if (!editable) {
-    const text = ocr && ocr.langs ? ocrName(ocr.langs) + ' (tự nhận)'
-      : ocr && ocr.busy ? 'Đang nhận diện…' : 'Tự nhận diện';
-    srcSel.add(new Option(text, ''));
-    return;
-  }
-  if (ocr.failed) {
-    const ph = new Option('Chọn ngôn ngữ…', '');
-    ph.disabled = true;
-    srcSel.add(ph);
-  }
-  for (const [code, name] of OCR_LANGS) srcSel.add(new Option(name, code));
-  srcSel.value = ocr.failed ? '' : (ocr.langs || [])[0] || '';
-}
-srcSel.onchange = async () => {
-  const code = srcSel.value;
-  if (!code || !activeTab) return;
-  srcSel.blur();
-  try { pageTile.render(await sendTab('ocrLang', 'set', { code })); } catch (_) { /* ignore */ }
-};
-
 /** Ô chọn chế độ (chưa dịch ngay — bấm nút "Dịch trang" mới chạy). Dòng phụ hiện trạng thái khi đang chạy. */
 const tiles = {};
 let selected = null;
@@ -154,16 +143,15 @@ function updateGo() {
   const t = selected && tiles[selected];
   go.disabled = !t || !tabOk;
   const running = !!(t && t.active);
-  go.textContent = running ? 'Dừng dịch' : 'Dịch trang';
+  $('goLabel').textContent = running ? 'Dừng dịch' : 'Dịch trang';
   go.classList.toggle('stop', running);
 
   // Đang dịch → khoá các lựa chọn (chế độ, ngôn ngữ, bộ dịch); muốn đổi thì bấm "Dừng dịch" trước.
-  // Riêng ô "Từ" vẫn mở khi không nhận diện được ngôn ngữ (bắt buộc phải chọn).
   const busy = Object.values(tiles).some((x) => x.active);
   if (busy || tabOk) for (const x of Object.values(tiles)) x.el.disabled = busy;
   $('target').disabled = busy;
+  srcSel.disabled = busy;
   $('engineSel').disabled = busy;
-  if (busy && !srcSel.classList.contains('need')) srcSel.disabled = true;
 }
 $('btnGo').onclick = () => { if (selected) tiles[selected].toggle(); };
 

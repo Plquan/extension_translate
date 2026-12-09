@@ -9,7 +9,7 @@
   chrome.storage.sync.get(DEFAULTS).then((s) => {
     settings = { ...DEFAULTS, ...s };
     // Mã ngôn ngữ OCR không còn hỗ trợ (vd 'vie' lưu từ bản cũ) → bỏ; hết thì dùng tiếng Anh
-    const ok = (settings.ocrLangs || []).filter((c) => c !== 'vie');
+    const ok = (settings.ocrLangs || []).filter((c) => c !== 'vie').map((c) => (c === 'jpn_vert' ? 'jpn' : c)); // Nhật dọc đã gộp vào jpn
     settings.ocrLangs = ok.length ? ok : ['eng'];
   }).catch(() => {});
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -58,7 +58,7 @@
 
   const CSS = `
     :host { all: initial; }
-    * { box-sizing: border-box; font-family: "Segoe UI", Roboto, Arial, "Noto Sans", sans-serif; }
+    * { box-sizing: border-box; font-family: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Noto Sans", sans-serif; }
     .ov { position: fixed; pointer-events: none; overflow: hidden; }
     .ov img.result { position: absolute; display: block; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; }
     .ov.show-original img.result { visibility: hidden; }
@@ -132,8 +132,10 @@
 
     /* ── Bảng điều khiển bám mép màn hình (dock) ── */
     .dock-tab, .dock-panel {
-      --d-bg: #ffffff; --d-fg: #1d1f24; --d-muted: #6b7280; --d-line: rgba(15,23,42,.1); --d-field: #ececf0;
-      --d-hover: #f3f4f6; --d-accent: #6366f1; --d-accent-soft: #eef0ff;
+      /* Cùng bảng màu với popup */
+      --d-bg: #ffffff; --d-fg: #18181b; --d-muted: #71717a; --d-line: #e4e4e7; --d-strong: #d4d4d8; --d-field: #ffffff;
+      --d-hover: #f4f4f5; --d-accent: #4f46e5; --d-accent-hover: #4338ca; --d-accent-soft: #eef2ff;
+      --d-bad: #dc2626; --d-bad-soft: #fef2f2;
     }
     .dock-tab {
       position: fixed; width: 22px; height: 46px; pointer-events: auto; cursor: pointer; user-select: none; touch-action: none;
@@ -155,21 +157,21 @@
     .dock-tab.busy .badge { background: #f59e0b; animation: blink 1s ease-in-out infinite; }
 
     .dock-panel {
-      position: fixed; width: 264px; pointer-events: auto; padding: 12px; border-radius: 12px;
-      background: var(--d-bg); color: var(--d-fg); border: 1px solid var(--d-line); font-size: 13px; line-height: 1.35;
-      box-shadow: 0 12px 32px rgba(15,23,42,.16), 0 2px 6px rgba(15,23,42,.08);
+      position: fixed; width: 264px; pointer-events: auto; padding: 14px; border-radius: 14px;
+      background: var(--d-bg); color: var(--d-fg); border: 1px solid var(--d-line); font-size: 13px; line-height: 1.4;
+      box-shadow: 0 12px 32px rgba(15,23,42,.14), 0 2px 6px rgba(15,23,42,.06);
       max-height: calc(100vh - 16px); overflow: auto; transition: transform .28s cubic-bezier(.22,.8,.3,1);
     }
     /* Thu vào: trượt ra ngoài mép màn hình (cùng nhịp với mũi tên) */
     .dock-panel.right.closed { transform: translateX(100%); }
     .dock-panel.left.closed { transform: translateX(-100%); }
     /* Bảng dính sát mép màn hình: chỉ bo góc phía trong */
-    .dock-panel.right { border-radius: 12px 0 0 12px; border-right: 0; }
-    .dock-panel.left { border-radius: 0 12px 12px 0; border-left: 0; }
+    .dock-panel.right { border-radius: 14px 0 0 14px; border-right: 0; }
+    .dock-panel.left { border-radius: 0 14px 14px 0; border-left: 0; }
     .dock-panel .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .dock-panel .tg { all: unset; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-      min-width: 0; padding: 10px; cursor: pointer; font-family: inherit; border: 1px solid var(--d-line); border-radius: 12px;
-      background: var(--d-bg); transition: border-color .15s, background .15s; }
+      min-width: 0; padding: 10px; cursor: pointer; font-family: inherit; border: 1px solid var(--d-strong); border-radius: 10px;
+      background: var(--d-field); transition: border-color .15s, background .15s, box-shadow .15s; }
     .dock-panel .tg:hover:not(:disabled) { border-color: var(--d-accent); }
     .dock-panel .tg:disabled { cursor: default; opacity: .55; }
     .dock-panel .tg.on:disabled { opacity: 1; }
@@ -184,27 +186,35 @@
     .dock-panel .tg.on small { color: rgba(255,255,255,.88); font-weight: 600; }
     .dock-panel .tg.selected { border-color: var(--d-accent); box-shadow: 0 0 0 1px var(--d-accent); background: var(--d-accent-soft); }
     .dock-panel .tg.on.selected { background: var(--d-accent); }
-    .dock-panel .go { all: unset; box-sizing: border-box; display: block; width: 100%; margin-top: 8px; padding: 9px 13px;
-      border-radius: 8px; text-align: center; cursor: pointer; font-family: inherit; font-size: 13px; font-weight: 600;
-      background: var(--d-accent); color: #fff; transition: filter .15s; }
-    .dock-panel .go:hover:not(:disabled) { filter: brightness(1.08); }
+    .dock-panel .go { all: unset; box-sizing: border-box; display: block; width: 100%; margin-top: 10px; padding: 9px 13px;
+      border-radius: 10px; text-align: center; cursor: pointer; font-family: inherit; font-size: 13px; font-weight: 600;
+      border: 1px solid var(--d-accent); background: var(--d-accent); color: #fff; transition: background .15s, border-color .15s; }
+    .dock-panel .go:hover:not(:disabled) { background: var(--d-accent-hover); border-color: var(--d-accent-hover); }
     .dock-panel .go[disabled] { opacity: .5; cursor: default; }
-    .dock-panel .go.stop { background: #dc2626; }
-    .dock-panel .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .dock-panel .go.stop { background: var(--d-bad-soft); border-color: color-mix(in srgb, var(--d-bad) 45%, transparent); color: var(--d-bad); }
+    .dock-panel .go.stop:hover { background: var(--d-bad-soft); border-color: var(--d-bad); }
+    .dock-panel .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 8px; margin-top: 14px;
+      padding-top: 12px; border-top: 1px solid var(--d-line); }
     .dock-panel .fld { display: block; min-width: 0; }
     .dock-panel .wide { grid-column: 1 / -1; }
-    .dock-panel .lbl { display: block; margin: 0 0 4px 2px; font-size: 11.5px; font-weight: 500; color: var(--d-muted); }
+    .dock-panel .pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px; align-items: end; }
+    .dock-panel .arr { display: block; width: 14px; height: 14px; margin-bottom: 11px; color: var(--d-muted); }
+    .dock-panel .arr svg { display: block; width: 100%; height: 100%; }
+    .dock-panel .lbl { display: block; margin: 0 0 5px; font-size: 12px; font-weight: 600; color: var(--d-fg); }
     .dock-panel .fields > label.lbl { margin-top: 2px; }
     .dock-panel select {
-      all: unset; box-sizing: border-box; display: block; width: 100%; padding: 8px 24px 8px 10px; border-radius: 8px;
-      cursor: pointer; border: 0; background-color: var(--d-field); color: var(--d-fg);
-      font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      all: unset; box-sizing: border-box; display: block; width: 100%; height: 36px; padding: 0 26px 0 10px; border-radius: 10px;
+      cursor: pointer; border: 1px solid var(--d-strong); background-color: var(--d-field); color: var(--d-fg);
+      font-family: inherit; font-size: 13px; font-weight: 500; line-height: 34px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      transition: border-color .15s, box-shadow .15s;
       background-image: linear-gradient(45deg, transparent 50%, var(--d-muted) 50%), linear-gradient(135deg, var(--d-muted) 50%, transparent 50%);
       background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%; background-size: 5px 5px; background-repeat: no-repeat;
     }
-    .dock-panel select:hover:not(:disabled) { box-shadow: 0 0 0 1px var(--d-accent); }
-    .dock-panel select:disabled { cursor: default; color: var(--d-muted); background-image: none; padding-right: 10px; }
-    .dock-panel select.need { box-shadow: 0 0 0 2px #f59e0b; }
+    .dock-panel select:hover:not(:disabled) { border-color: var(--d-accent); }
+    .dock-panel select:focus-visible { border-color: var(--d-accent); box-shadow: 0 0 0 3px var(--d-accent-soft); }
+    .dock-panel select:disabled { cursor: default; color: var(--d-muted); background-color: var(--d-hover); border-color: var(--d-line);
+      background-image: none; padding-right: 10px; }
+    .dock-panel select.need { border-color: #f59e0b; box-shadow: 0 0 0 3px rgba(245,158,11,.2); }
     .dock-panel select option { color: #1d1f24; background: #fff; }
     .dock-panel .range { display: flex; flex-direction: column; gap: 2px; }
     .dock-panel input[type=range] { width: 100%; margin: 4px 0 0; accent-color: var(--d-accent); cursor: pointer; }
@@ -216,8 +226,9 @@
     .dock-panel .link:hover { color: var(--d-fg); }
 
     @media (prefers-color-scheme: dark) {
-      .dock-tab, .dock-panel { --d-bg: #1f2026; --d-fg: #eceef3; --d-muted: #9aa0ab; --d-line: rgba(255,255,255,.12);
-        --d-field: #2a2c33; --d-hover: #2a2c33; --d-accent: #818cf8; --d-accent-soft: #272a45; }
+      .dock-tab, .dock-panel { --d-bg: #18181b; --d-fg: #f4f4f5; --d-muted: #a1a1aa; --d-line: #2c2c31; --d-strong: #3a3a40;
+        --d-field: #1f1f23; --d-hover: #232328; --d-accent: #818cf8; --d-accent-hover: #a5b4fc; --d-accent-soft: #23244a;
+        --d-bad-soft: #2a1515; }
       .dock-tab { color: #111; }
       .bubble { background: #202124; color: #e8eaed; border-color: #3c4043; }
       .bubble .hd { background: #292a2d; border-color: #3c4043; color: #9aa0a6; }
@@ -281,7 +292,94 @@
     return null;
   }
 
+  // ─── Trang truyện vẽ trên <canvas> (trình đọc GigaViewer: comic-days, shonenjumpplus, comic-action, tonarinoyj…) ───
+  // Ảnh gốc bị xáo thành lưới 4×4 ô; trình đọc ráp lại rồi vẽ lên <canvas> thay vì dùng <img>.
+  // Các hàm dưới đây cho phép mọi chỗ xử lý ảnh dùng chung cho cả <img> lẫn <canvas>.
+
+  const isCanvas = (el) => !!el && el.tagName === 'CANVAS';
+  const natW = (el) => (isCanvas(el) ? el.width : el.naturalWidth);
+  const natH = (el) => (isCanvas(el) ? el.height : el.naturalHeight);
+  const srcOf = (el) => (isCanvas(el) ? `canvas:${el.width}x${el.height}` : el.currentSrc || el.src || '');
+
+  const giga = {
+    _el: null, _val: null, _pages: null,
+
+    /** Các trang truyện (ảnh gốc đã xáo) theo thứ tự; null = trang này không dùng GigaViewer. */
+    pages() {
+      const el = document.getElementById('episode-json');
+      const val = el && el.dataset.value;
+      if (!val) return null;
+      if (el !== this._el || val !== this._val) {
+        this._el = el; this._val = val; this._pages = [];
+        try {
+          const d = JSON.parse(val);
+          const all = (((d.readableProduct || {}).pageStructure || {}).pages) || [];
+          this._pages = all.filter((p) => p.type === 'main' && p.src);
+        } catch (_) { /* JSON lạ → coi như không có trang */ }
+      }
+      return this._pages;
+    },
+    get active() { return !!this.pages(); },
+
+    /** Canvas đã được trình đọc vẽ trang lên chưa (canvas mới tạo thì trong suốt). */
+    drawn(c) {
+      if (!c.width || !c.height) return false;
+      try {
+        const t = document.createElement('canvas');
+        t.width = t.height = 8;
+        const x = t.getContext('2d');
+        x.drawImage(c, 0, 0, 8, 8);
+        const d = x.getImageData(0, 0, 8, 8).data;
+        for (let i = 3; i < d.length; i += 4) if (d[i]) return true;
+        return false;
+      } catch (_) {
+        return true; // canvas khác nguồn: không kiểm được, coi như đã vẽ
+      }
+    },
+
+    async dataUrl(c) {
+      try {
+        return c.toDataURL('image/png');
+      } catch (_) { /* canvas khác nguồn → tự tải ảnh gốc rồi ráp lại */ }
+      const page = this.pageFor(c);
+      if (!page) throw new Error('Không đọc được trang truyện vẽ trên canvas');
+      const r = await send({ type: 'fetchImage', url: page.src, referer: location.href });
+      if (!r || !r.ok) throw new Error((r && r.error) || 'Không tải được ảnh gốc của trang truyện');
+      return this.unscramble(r.dataUrl);
+    },
+
+    /** Đoán ảnh gốc của canvas theo thứ tự xuất hiện trong trang (chỉ dùng khi không đọc thẳng được canvas). */
+    pageFor(c) {
+      const pages = this.pages() || [];
+      // Ưu tiên canvas nằm trong khung trang của trình đọc (bỏ qua canvas khác trên trang)
+      let list = [...document.querySelectorAll('.js-page-area canvas, .page-area canvas')];
+      if (!list.includes(c)) list = [...document.querySelectorAll('canvas')];
+      list = list.filter((x) => x.width >= 200 && x.height >= 150);
+      const i = list.indexOf(c);
+      return i >= 0 && i < pages.length ? pages[i] : null;
+    },
+
+    /** Ráp lại ảnh bị xáo: lưới 4×4 ô (cạnh ô là bội số của 8) bị đổi chỗ theo đường chéo; phần dư giữ nguyên. */
+    async unscramble(dataUrl) {
+      const img = new Image();
+      img.src = dataUrl;
+      await img.decode();
+      const w = img.naturalWidth, h = img.naturalHeight, N = 4;
+      const cw = Math.floor(w / (N * 8)) * 8, ch = Math.floor(h / (N * 8)) * 8;
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const x = c.getContext('2d');
+      x.drawImage(img, 0, 0);
+      for (let e = 0; e < N * N; e++) {
+        const n = (e % N) * N + Math.floor(e / N);
+        x.drawImage(img, (e % N) * cw, Math.floor(e / N) * ch, cw, ch, (n % N) * cw, Math.floor(n / N) * ch, cw, ch);
+      }
+      return c.toDataURL('image/png');
+    },
+  };
+
   async function getImageDataUrl(img, srcUrl) {
+    if (isCanvas(img)) return giga.dataUrl(img);
     const url = srcUrl || img.currentSrc || img.src;
     if (!url) throw new Error('Ảnh chưa có địa chỉ (chưa tải xong?)');
     if (url.startsWith('data:')) return url;
@@ -337,7 +435,7 @@
 
   // ─── Tự nhận diện ngôn ngữ chữ trong ảnh ───
   // Ảnh đầu tiên có chữ được đọc thử bằng vài mô hình OCR; mô hình đọc tốt nhất được dùng cho cả trang và nhớ theo
-  // trang web. Chỉ khi không nhận diện được, ô "Từ" trong bảng dịch mới mở cho người dùng tự chọn.
+  // trang web. Không nhận diện được thì đọc theo ngôn ngữ mặc định (cài đặt cũ, thường là tiếng Anh).
 
   const KANA_RE = /[぀-ヿ]/g, HANGUL_RE = /[가-힯㄰-㆏]/g, HAN_RE = /[一-鿿]/g;
   const LATIN_RE = /[a-zA-ZÀ-ɏ]/g, CYR_RE = /[Ѐ-ӿ]/g, THAI_RE = /[฀-๿]/g;
@@ -397,8 +495,8 @@
 
   const ocrAuto = {
     langs: null,    // ngôn ngữ đang dùng cho cả trang
-    source: '',     // 'auto' (tự nhận) | 'site' (nhớ từ lần trước) | 'manual' (người dùng chọn)
-    failed: false,  // không nhận diện được → mở ô "Từ"
+    source: '',     // 'auto' (tự nhận) | 'site' (nhớ từ lần trước)
+    failed: false,  // không nhận diện được → dùng ngôn ngữ mặc định
     busy: null,     // Promise khi đang dò (các ảnh khác chờ, không dò song song)
     checked: false, // ngôn ngữ nhớ theo trang web đã được kiểm lại trên ảnh đầu tiên chưa
     noText: 0,
@@ -407,7 +505,7 @@
     load() {
       this.loaded = this.loaded || chrome.storage.local.get('ocrSite').then(({ ocrSite = {} }) => {
         const l = ocrSite[topHostname()];
-        if (!this.langs && Array.isArray(l) && l.length) { this.langs = l; this.source = 'site'; dock.refresh(); }
+        if (!this.langs && Array.isArray(l) && l.length) { this.langs = l.map((c) => (c === 'jpn_vert' ? 'jpn' : c));this.source = 'site'; dock.refresh(); }
       }).catch(() => {});
       return this.loaded;
     },
@@ -429,13 +527,16 @@
       this.failed = true;
       this.langs = null;
       this.source = '';
-      if (dock.tab) {
-        dock.openPanel();
-        toast('Không nhận diện được ngôn ngữ chữ trong ảnh. Hãy chọn ở ô "Từ" trong bảng dịch.', 7000);
-      } else {
-        toast('Không nhận diện được ngôn ngữ chữ trong ảnh. Bật "Bảng dịch trên trang" trong popup rồi chọn ở ô "Từ".', 7000);
-      }
+      const name = (settings.ocrLangs || ['eng']).map((c) => (OCR_LANGS.find(([k]) => k === c) || [c, c])[1]).join(' + ');
+      toast(`Không nhận diện được ngôn ngữ chữ trong ảnh — tạm đọc như ${name}.`, 6000);
       dock.refresh();
+    },
+
+    /** Bật lại chế độ dịch ảnh → cho dò lại từ đầu nếu lần trước không nhận diện được. */
+    reset() {
+      if (!this.failed) return;
+      this.failed = false;
+      this.noText = 0;
     },
 
     /** OCR một ảnh theo ngôn ngữ đã biết, hoặc dò ngôn ngữ nếu chưa biết. Trả về { ocr, langs }. */
@@ -495,13 +596,10 @@
         return { ocr: best.ocr, langs: best.langs };
       }
       if (!lastOcr) throw lastErr || new Error('OCR thất bại');
-      // Có chữ mà không mô hình nào đọc được, hoặc nhiều ảnh liền không thấy chữ → để người dùng chọn
+      // Có chữ mà không mô hình nào đọc được, hoặc nhiều ảnh liền không thấy chữ → dùng ngôn ngữ mặc định
       if (sawText || ++this.noText >= 4) { this.fail(); return null; }
       return { ocr: lastOcr, langs: [] }; // ảnh này không có chữ — ảnh sau dò tiếp
     },
-
-    /** Người dùng chọn ở ô "Từ" (chỉ mở khi không nhận diện được). */
-    choose(langs) { this.set(langs, 'manual'); },
 
     /** Trạng thái cho popup. */
     status() {
@@ -510,9 +608,10 @@
     },
   };
 
-  /** Chọn ngôn ngữ chữ trong ảnh bằng tay (từ bảng dịch hoặc popup) → dịch lại các ảnh. */
+
+  /** Chọn ngôn ngữ chữ trong ảnh bằng tay (từ bảng dịch hoặc popup) → dùng luôn, dịch lại các ảnh. */
   function chooseOcrLang(code) {
-    ocrAuto.choose([code]);
+    ocrAuto.set([code], 'manual');
     changeSetting({ ocrLangs: [code] }, { redoImages: true });
   }
 
@@ -544,7 +643,7 @@
 
     const ov = {
       img, box, quiet, state: 'busy', result: null, blobUrl: null, natW: 0, natH: 0, jobId: null,
-      srcAtStart: img.currentSrc || img.src,
+      srcAtStart: srcOf(img),
       clipAnc: scrollClipAncestors(img), cs: null, csTime: 0,
       setStatus(text, kind) {
         status.className = 'status' + (kind ? ' ' + kind : '') + (quiet ? ' small' : '');
@@ -613,7 +712,7 @@
       update() {
         if (!img.isConnected) { ov.destroy(); return; }
         // Trang đổi ảnh khác vào cùng thẻ <img> (trình đọc truyện hay làm vậy) → bỏ bản dịch cũ
-        if (ov.state === 'done' && (img.currentSrc || img.src) !== ov.srcAtStart) {
+        if (ov.state === 'done' && srcOf(img) !== ov.srcAtStart) {
           ov.destroy();
           if (pageMode.active) pageMode.observe(img);
           return;
@@ -659,8 +758,8 @@
 
         if (ov.result) {
           // Hỗ trợ object-fit: contain / cover / fill
-          const nw = img.naturalWidth || ov.natW;
-          const nh = img.naturalHeight || ov.natH;
+          const nw = natW(img) || ov.natW;
+          const nh = natH(img) || ov.natH;
           let dw = cw, dh = chh;
           const fit = cs.fit;
           if (fit === 'contain' || fit === 'scale-down' || fit === 'cover') {
@@ -739,7 +838,7 @@
   // Chẩn đoán: in bảng OCR → bản dịch ra Console của trang (F12), để biết đoạn nào bị rớt ở bước nào.
   function logBlocks(img, ocr, translations, engine) {
     try {
-      const src = (img && (img.currentSrc || img.src) || '').slice(0, 120);
+      const src = (img ? srcOf(img) : '').slice(0, 120);
       console.groupCollapsed(`[Dịch ảnh] ${ocr.width}×${ocr.height} · ${ocr.blocks.length} đoạn · ${engine || '?'} · ${src}`);
       console.table(ocr.blocks.map((b, i) => ({
         i, conf: b.conf, bong_bong: !!b.bubble, ocr: b.text.slice(0, 80),
@@ -784,9 +883,7 @@
       if (ov.state === 'destroyed') return 'skipped';
       if (!ocr.blocks.length) {
         if (quiet) { ov.destroy(); return 'empty'; }
-        ov.fail(ocrAuto.failed || ocrAuto.source === 'manual'
-          ? 'Không tìm thấy chữ trong ảnh. Hãy chọn đúng ngôn ngữ ở ô "Từ" trong bảng dịch trên trang.'
-          : 'Không tìm thấy chữ trong ảnh.', 'warn');
+        ov.fail('Không tìm thấy chữ trong ảnh.', 'warn');
         return 'empty';
       }
       if (!quiet) ov.setStatus(`Đang dịch ${ocr.blocks.length} đoạn…`);
@@ -858,6 +955,7 @@
     mo: null,
     queue: new Set(),
     seen: new WeakMap(), // img -> src đã xử lý
+    waits: new WeakMap(), // canvas -> số lần đã chờ trình đọc vẽ xong
     running: 0,
     done: 0,
     total: 0,
@@ -865,7 +963,7 @@
 
     isCandidate(img) {
       if (!img.isConnected) return false;
-      const nw = img.naturalWidth, nh = img.naturalHeight;
+      const nw = natW(img), nh = natH(img);
       if (!nw || !nh) return false;
       if (nw < 200 || nh < 150 || nw * nh < 90000) return false; // icon, avatar, quảng cáo nhỏ
       const r = img.getBoundingClientRect();
@@ -879,9 +977,17 @@
     },
 
     consider(img) {
-      const src = img.currentSrc || img.src;
+      const src = srcOf(img);
       if (!src || this.seen.get(img) === src || this.queue.has(img) || overlays.has(img)) return;
-      if (!img.complete || !img.naturalWidth) {
+      if (isCanvas(img)) {
+        // Canvas chưa được trình đọc vẽ trang lên (không có sự kiện "load") → thử lại sau một lúc
+        if (!giga.drawn(img)) {
+          const n = (this.waits.get(img) || 0) + 1;
+          this.waits.set(img, n);
+          if (n <= 60) setTimeout(() => { if (this.active && img.isConnected) this.consider(img); }, 1000);
+          return;
+        }
+      } else if (!img.complete || !img.naturalWidth) {
         img.addEventListener('load', () => this.consider(img), { once: true });
         return;
       }
@@ -910,7 +1016,7 @@
         const img = this.next();
         if (!img) break;
         this.queue.delete(img);
-        this.seen.set(img, img.currentSrc || img.src);
+        this.seen.set(img, srcOf(img));
         this.running++;
         translateImageEl(img, { quiet: true }).finally(() => {
           this.running--;
@@ -924,27 +1030,32 @@
     start() {
       if (this.active) return;
       this.active = true;
+      ocrAuto.reset();
       this.done = 0;
       this.total = 0;
       this.io = new IntersectionObserver((entries) => {
         for (const e of entries) if (e.isIntersecting) this.consider(e.target);
       }, { rootMargin: '1500px 0px 1500px 0px' });
       for (const img of document.images) this.io.observe(img);
+      // Trình đọc GigaViewer vẽ trang truyện lên <canvas>
+      const canvases = giga.active;
+      if (canvases) for (const c of document.querySelectorAll('canvas')) this.io.observe(c);
       this.mo = new MutationObserver((muts) => {
         for (const m of muts) {
-          if (m.type === 'attributes' && m.target.tagName === 'IMG') {
+          if (m.type === 'attributes' && (m.target.tagName === 'IMG' || (canvases && m.target.tagName === 'CANVAS'))) {
             this.observe(m.target);
             continue;
           }
           for (const n of m.addedNodes) {
             if (n.nodeType !== 1) continue;
-            if (n.tagName === 'IMG') this.io.observe(n);
-            else if (n.querySelectorAll) n.querySelectorAll('img').forEach((i) => this.io.observe(i));
+            if (n.tagName === 'IMG' || (canvases && n.tagName === 'CANVAS')) this.io.observe(n);
+            else if (n.querySelectorAll) n.querySelectorAll(canvases ? 'img, canvas' : 'img').forEach((i) => this.io.observe(i));
           }
         }
       });
       this.mo.observe(document.documentElement, {
-        childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'srcset'],
+        childList: true, subtree: true, attributes: true,
+        attributeFilter: canvases ? ['src', 'srcset', 'width', 'height'] : ['src', 'srcset'],
       });
       this.updatePill();
     },
@@ -956,6 +1067,7 @@
       this.io = this.mo = null;
       this.queue.clear();
       this.seen = new WeakMap();
+      this.waits = new WeakMap();
       if (removeOverlays) for (const ov of [...overlays.values()]) ov.destroy();
       if (this.pill) { this.pill.remove(); this.pill = null; }
       dock.refresh();
@@ -1222,7 +1334,7 @@
   // Bảng giữ nguyên khi bấm ra ngoài trang; bấm lại tab để thu gọn. Chỉ hiện ở khung chính của trang.
 
   const OCR_LANGS = [
-    ['eng', 'Tiếng Anh'], ['jpn', 'Tiếng Nhật'], ['jpn_vert', 'Nhật (dọc – manga)'],
+    ['eng', 'Tiếng Anh'], ['jpn', 'Tiếng Nhật'],
     ['chi_sim', 'Trung (Giản)'], ['chi_tra', 'Trung (Phồn)'], ['kor', 'Tiếng Hàn'], ['fra', 'Tiếng Pháp'],
     ['deu', 'Tiếng Đức'], ['spa', 'Tây Ban Nha'], ['por', 'Bồ Đào Nha'], ['ita', 'Tiếng Ý'],
     ['rus', 'Tiếng Nga'], ['tha', 'Tiếng Thái'], ['ind', 'Indonesia'],
@@ -1422,14 +1534,14 @@
         return b;
       };
       const fields = el('div', 'fields');
-      const select = (label, title, options, onChange, wide = false) => {
+      const select = (label, title, options, onChange, wide = false, parent = fields) => {
         const f = el('label', wide ? 'fld wide' : 'fld');
         f.title = title;
         const s = el('select');
         for (const [v, name] of options) s.add(new Option(name, v));
         s.onchange = () => onChange(s.value);
         f.append(el('span', 'lbl', label), s);
-        fields.append(f);
+        parent.append(f);
         return s;
       };
 
@@ -1446,10 +1558,15 @@
       this.ui.go = go;
       p.append(tiles, go, fields);
 
-      this.ui.from = select('Từ', 'Ngôn ngữ chữ trong ảnh — tự nhận diện; chỉ cần chọn khi không nhận diện được.', OCR_LANGS,
-        (v) => { if (!v.startsWith('__')) chooseOcrLang(v); });
-      this.ui.to = select('Sang', 'Ngôn ngữ dịch sang', LANGS,
-        (v) => changeSetting({ targetLang: v }, { redoImages: true, redoText: true }));
+      // Dịch từ → Dịch sang nằm ngang
+      const pair = el('div', 'pair wide');
+      fields.append(pair);
+      this.ui.from = select('Dịch từ', 'Ngôn ngữ chữ trong ảnh', OCR_LANGS, chooseOcrLang, false, pair);
+      const arrow = el('span', 'arr');
+      arrow.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+      pair.append(arrow);
+      this.ui.to = select('Dịch sang', 'Ngôn ngữ dịch sang', LANGS,
+        (v) => changeSetting({ targetLang: v }, { redoImages: true, redoText: true }), false, pair);
       this.ui.view = select('Hiển thị', 'Xem bản dịch hay bản gốc trên trang', [['tr', 'Bản dịch'], ['orig', 'Bản gốc']],
         (v) => setView(v === 'orig'), true);
 
@@ -1512,29 +1629,17 @@
       const running = ps.active || ts.active;
       u.page.disabled = u.text.disabled = running;
       u.to.disabled = running;
+      u.from.disabled = running;
       const setTg = (b, on, sub) => { b.classList.toggle('on', on); b.querySelector('small').textContent = sub; };
       setTg(u.page, ps.active, ps.active ? (ps.total ? `Đã dịch ${ps.done}/${ps.total} ảnh` : 'Đang tìm ảnh…') : 'Manga, webtoon');
       setTg(u.text, ts.active, ts.active
         ? (ts.done < ts.total ? `Đang dịch ${ts.done}/${ts.total} đoạn` : `Đã dịch ${ts.done} đoạn`) : 'Truyện chữ, bài viết');
 
-      // Ô "Từ": khoá khi đang tự nhận diện / đã nhận diện được; chỉ mở khi không nhận diện được (hoặc đã tự chọn)
-      const ocrName = (langs) => langs.map((c) => (OCR_LANGS.find(([k]) => k === c) || [c, c])[1]).join(' + ');
-      const editable = ocrAuto.failed || ocrAuto.source === 'manual';
-      let ph = u.from.querySelector('option[value="__ph"]');
-      if (!ph) { ph = new Option('', '__ph'); u.from.add(ph, 0); }
-      u.from.disabled = !editable || (running && !ocrAuto.failed); // không nhận diện được thì vẫn cho chọn
-      u.from.classList.toggle('need', ocrAuto.failed);
-      if (ocrAuto.source === 'manual' && ocrAuto.langs) {
-        ph.remove();
-        u.from.value = ocrAuto.langs[0];
-      } else {
-        ph.disabled = editable;
-        ph.textContent = ocrAuto.failed ? 'Chọn ngôn ngữ…'
-          : ocrAuto.langs ? ocrName(ocrAuto.langs) + ' (tự nhận)'
-          : ocrAuto.busy ? 'Đang nhận diện…' : 'Tự nhận diện';
-        u.from.value = '__ph';
-      }
       u.to.value = settings.targetLang;
+      if (root.activeElement !== u.from) { // đang mở danh sách thì đừng đổi giá trị
+        const code = (ocrAuto.langs && ocrAuto.langs[0]) || (settings.ocrLangs || [])[0] || 'eng';
+        if (OCR_LANGS.some(([c]) => c === code)) u.from.value = code;
+      }
       u.view.value = viewOriginal ? 'orig' : 'tr';
       if (document.activeElement !== host || root.activeElement !== u.font) {
         u.font.value = String(settings.fontSize > 0 ? settings.fontSize : FONT_MIN - 1);
@@ -1882,8 +1987,8 @@
         return false;
       }
       case 'ocrLang': {
-        if (typeof msg.code === 'string' && msg.code) chooseOcrLang(msg.code);
-        if (window === window.top) sendResponse({ ok: true, ...pageMode.status(), ocr: ocrAuto.status() });
+        if (msg.action === 'set' && typeof msg.code === 'string' && msg.code) chooseOcrLang(msg.code);
+        if (window === window.top) sendResponse({ ok: true, ...pageMode.status(), host: topHostname(), ocr: ocrAuto.status() });
         return false;
       }
       case 'pageText': {

@@ -21,7 +21,7 @@ const TARGET_TO_OCR = {
 
 function pickOcrLangs(ctx, requested) {
   if (Array.isArray(requested) && requested.length) {
-    const ok = requested.map(String).filter((c) => OCR_CODES.includes(c));
+    const ok = requested.map((c) => (String(c) === 'jpn_vert' ? 'jpn' : String(c))).filter((c) => OCR_CODES.includes(c));
     if (!ok.length) throw new Error('ocr_langs không hợp lệ. Mã hợp lệ: ' + OCR_CODES.join(', '));
     const targetCodes = TARGET_TO_OCR[ctx.targetLang] || [];
     const known = ctx.memory.ocrLangs || [];

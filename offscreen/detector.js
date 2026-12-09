@@ -17,7 +17,10 @@ const detector = { session: null, loading: null, error: null };
 function initOrt() {
   if (typeof ort === 'undefined') throw new Error('onnxruntime-web chưa được nạp');
   ort.env.wasm.wasmPaths = chrome.runtime.getURL('lib/ort/');
-  ort.env.wasm.numThreads = 1; // trang offscreen không "cross-origin isolated" → không dùng được đa luồng
+  // Đa luồng cần SharedArrayBuffer → trang phải "cross-origin isolated" (bật bằng cross_origin_embedder_policy /
+  // cross_origin_opener_policy trong manifest). Không bật được thì chạy 1 luồng như cũ.
+  const cores = navigator.hardwareConcurrency || 2;
+  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, Math.max(1, Math.floor(cores / 2))) : 1;
   // Chạy mô hình trong Web Worker riêng. Không bật thì session.run() chiếm luồng chính của offscreen hàng giây —
   // mà mọi trang của extension (popup, side panel) dùng chung tiến trình/luồng chính đó → popup bị đơ khi đang dịch.
   ort.env.wasm.proxy = true;

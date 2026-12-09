@@ -12,10 +12,15 @@
 const PADDLE_BASE = 'https://huggingface.co/monkt/paddleocr-onnx/resolve/7b02d0a30a07ba2b92ad1ff5a8941ae2c633de65/';
 const PADDLE_CACHE = 'paddleocr-v1';
 const PADDLE_DET = { path: 'detection/v3/det.onnx', mb: 2.4 };
+const CHINESE_MOBILE_REC = 'https://huggingface.co/webnn/PP-OCRv5-ONNX/resolve/006b4419a415072fbb16a1d7d0d8548f789a8fae/ch_PP-OCRv5_rec.onnx';
+// Mô hình Trung/Nhật bản server cũ: không dùng nữa → xoá khỏi bộ nhớ đệm cho đỡ tốn ~85 MB ổ đĩa
+const OLD_CACHED = ['languages/chinese/rec.onnx'];
 const PADDLE_REC = {
   latin: { path: 'languages/latin/rec.onnx', dict: 'languages/latin/dict.txt', mb: 7.9, label: 'chữ Latin' },
   korean: { path: 'languages/korean/rec.onnx', dict: 'languages/korean/dict.txt', mb: 13.4, label: 'tiếng Hàn' },
-  chinese: { path: 'languages/chinese/rec.onnx', dict: 'languages/chinese/dict.txt', mb: 84.5, label: 'tiếng Trung/Nhật' },
+  // Bản PP-OCRv5 mobile (Apache-2.0, cùng bộ ký tự với bản server): nhanh hơn ~10 lần, đọc chữ manga gần như ngang bản
+  // server 84,5 MB cũ (bản cũ mất 10–60 giây mỗi trang trên CPU).
+  chinese: { path: CHINESE_MOBILE_REC, dict: 'languages/chinese/dict.txt', mb: 16.5, label: 'tiếng Trung/Nhật' },
   eslav: { path: 'languages/eslav/rec.onnx', dict: 'languages/eslav/dict.txt', mb: 8, label: 'tiếng Nga' },
   thai: { path: 'languages/thai/rec.onnx', dict: 'languages/thai/dict.txt', mb: 8, label: 'tiếng Thái' },
 };
@@ -38,8 +43,12 @@ const paddle = { det: null, rec: null, recGroup: null, dict: null, recH: 48, fai
 
 /** Tải file (có báo tiến độ), lưu vào Cache Storage; lần sau lấy từ cache. */
 async function paddleFetch(path, onProgress) {
-  const url = PADDLE_BASE + path;
+  const url = /^https?:/.test(path) ? path : PADDLE_BASE + path;
   const cache = await caches.open(PADDLE_CACHE);
+  if (!paddleFetch.cleaned) {
+    paddleFetch.cleaned = true;
+    for (const p of OLD_CACHED) cache.delete(PADDLE_BASE + p).catch(() => {});
+  }
   const hit = await cache.match(url);
   if (hit) return hit.arrayBuffer();
   let res;
@@ -83,7 +92,7 @@ async function getPaddle(langs, onProgress) {
     const status = (what, mb) => (p) => onProgress({ status: `Đang tải mô hình đọc ${what} (~${mb} MB, chỉ lần đầu)… ${Math.round(p * 100)}%`, progress: p });
     if (!paddle.det) paddle.det = await ort.InferenceSession.create(await paddleFetch(PADDLE_DET.path, status('dòng chữ', PADDLE_DET.mb)), opts);
     if (paddle.recGroup !== group) {
-      // Chỉ giữ 1 mô hình đọc trong bộ nhớ (mô hình Trung/Nhật ~85 MB)
+      // Chỉ giữ 1 mô hình đọc trong bộ nhớ
       if (paddle.rec) { try { await paddle.rec.release(); } catch (_) { /* ignore */ } }
       paddle.rec = null;
       paddle.recGroup = null;
