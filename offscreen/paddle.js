@@ -42,7 +42,12 @@ async function paddleFetch(path, onProgress) {
   const cache = await caches.open(PADDLE_CACHE);
   const hit = await cache.match(url);
   if (hit) return hit.arrayBuffer();
-  const res = await fetch(url);
+  let res;
+  try {
+    res = await fetch(url);
+  } catch (e) {
+    throw new Error(`Không tải được mô hình OCR ${path} từ huggingface.co (mất mạng hoặc bị chặn)`);
+  }
   if (!res.ok) throw new Error(`Tải ${path} lỗi HTTP ${res.status}`);
   const total = Number(res.headers.get('content-length')) || 0;
   const reader = res.body.getReader();

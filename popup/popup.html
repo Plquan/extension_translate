@@ -11,13 +11,6 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h8M8 3v2M10 5c0 4-2.5 7-6 8.5M6 9c1 2 3 3.5 5 4.5"/><path d="M12.5 21l4-9 4 9M14 18h5"/></svg>
     </span>
     <h1 id="title">Dịch Ảnh</h1>
-    <label class="lang" title="Dịch sang">
-      <select id="target"></select>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-    </label>
-    <button id="btnSettings" class="icon" title="Cài đặt" aria-pressed="false">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-    </button>
   </header>
 
   <!-- ───────── Màn hình chính ───────── -->
@@ -34,6 +27,22 @@
         <small id="textStatus">Truyện chữ, bài viết</small>
       </button>
     </div>
+    <div class="pair">
+      <label class="lang engine" title="Ngôn ngữ chữ trong ảnh — tự nhận diện; chỉ cần chọn khi không nhận diện được">
+        <select id="srcSel" disabled></select>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </label>
+      <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      <label class="lang engine" title="Dịch sang">
+        <select id="target"></select>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </label>
+    </div>
+    <label class="lang engine" title="Bộ dịch / mô hình">
+      <select id="engineSel"></select>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </label>
+    <p id="ollamaStatus" class="muted" hidden></p>
     <button id="btnGo" class="primary go" disabled>Dịch trang</button>
     <p id="pageNote" class="muted center" hidden>Không dùng được ở trang này</p>
 
@@ -43,59 +52,12 @@
         <span class="tx"><b>AI Agent dịch truyện</b><small>Hiểu ngữ cảnh, nhớ tên nhân vật</small></span>
         <svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
       </button>
-    </div>
-
-    <div class="editor">
-      <textarea id="input" rows="2" placeholder="Dán văn bản để dịch nhanh…"></textarea>
-      <div class="editor-bar">
-        <span id="detected" class="muted">Ctrl+Enter</span>
-        <button id="btnCopy" class="ghost" hidden>Sao chép</button>
-        <button id="btnTranslate" class="primary">Dịch</button>
-      </div>
-      <div id="output" class="output" hidden></div>
-    </div>
-  </main>
-
-  <!-- ───────── Cài đặt ───────── -->
-  <main id="settings" class="panel" hidden>
-    <h2>Bộ dịch</h2>
-    <div class="group pad">
-      <div class="seg">
-        <label><input type="radio" name="engine" value="google"><span>Google</span></label>
-        <label><input type="radio" name="engine" value="ollama"><span>AI trên máy (Ollama)</span></label>
-      </div>
-      <div id="ollamaBox" hidden>
-        <div class="row">
-          <input id="ollamaModel" type="text" spellcheck="false" placeholder="translategemma:4b" title="Mô hình Ollama">
-          <button id="btnCheck" class="ghost">Kiểm tra</button>
-        </div>
-        <p id="ollamaStatus" class="muted"></p>
-      </div>
-    </div>
-
-    <h2>Trên trang web</h2>
-    <div class="group">
-      <label class="item">
+      <label class="row-btn row-toggle">
+        <span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg></span>
         <span class="tx"><b>Bảng dịch trên trang</b><small>Tab nhỏ ở mép màn hình</small></span>
         <input type="checkbox" id="dockEnabled" class="switch">
       </label>
-      <div class="item">
-        <span class="tx"><b>Bôi đen chữ</b></span>
-        <div class="seg small">
-          <label><input type="radio" name="selMode" value="icon"><span>Hiện nút</span></label>
-          <label><input type="radio" name="selMode" value="instant"><span>Dịch ngay</span></label>
-          <label><input type="radio" name="selMode" value="off"><span>Tắt</span></label>
-        </div>
-      </div>
     </div>
-
-    <h2>Chữ trong ảnh (OCR)</h2>
-    <div class="group pad">
-      <div id="ocrLangs" class="chips"></div>
-      <p class="muted">Chọn đúng ngôn ngữ trong ảnh; chọn nhiều thì chậm hơn.</p>
-    </div>
-
-    <p class="muted keys">Phím tắt: <kbd>Alt+Shift+M</kbd> ảnh · <kbd>Alt+Shift+W</kbd> văn bản · <kbd>Alt+Shift+T</kbd> chữ bôi đen · <kbd>Alt+Shift+A</kbd> agent</p>
   </main>
 
   <div id="saved" class="saved" hidden>Đã lưu</div>

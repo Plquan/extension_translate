@@ -1,10 +1,12 @@
 import { TRANSLATE_LANGS, OCR_LANGS, getSettings } from '../shared/languages.js';
 
 const $ = (id) => document.getElementById(id);
+const DEFAULT_OLLAMA_MODEL = 'translategemma:4b';
+const OLLAMA_PRESETS = [
+  ['translategemma:4b', 'TranslateGemma 4B'],
+  ['qwen2.5:7b', 'Qwen2.5 7B Instruct'],
+];
 const target = $('target');
-const input = $('input');
-const output = $('output');
-const btn = $('btnTranslate');
 
 let savedTimer;
 async function save(patch) {
@@ -15,24 +17,6 @@ async function save(patch) {
   savedTimer = setTimeout(() => { s.hidden = true; }, 1000);
 }
 
-function langName(code) {
-  const f = TRANSLATE_LANGS.find(([c]) => c === code) ||
-    TRANSLATE_LANGS.find(([c]) => c.split('-')[0] === String(code || '').split('-')[0]);
-  return f ? f[1] : code;
-}
-
-// ─── Màn hình chính ⇄ Cài đặt (nút bánh răng) ───
-
-function showSettings(on) {
-  $('home').hidden = on;
-  $('settings').hidden = !on;
-  $('btnSettings').classList.toggle('on', on);
-  $('btnSettings').setAttribute('aria-pressed', String(on));
-  $('btnSettings').title = on ? 'Quay lại' : 'Cài đặt';
-  $('title').textContent = on ? 'Cài đặt' : 'Dịch Ảnh';
-}
-$('btnSettings').onclick = () => showSettings($('settings').hidden);
-
 async function init() {
   const settings = await getSettings();
 
@@ -40,29 +24,7 @@ async function init() {
   target.value = settings.targetLang;
   target.onchange = () => save({ targetLang: target.value });
 
-  const box = $('ocrLangs');
-  for (const [code, name] of OCR_LANGS) {
-    const label = document.createElement('label');
-    const cb = document.createElement('input');
-    cb.type = 'checkbox';
-    cb.value = code;
-    cb.checked = settings.ocrLangs.includes(code);
-    cb.onchange = () => {
-      const langs = [...box.querySelectorAll('input:checked')].map((c) => c.value);
-      if (!langs.length) { cb.checked = true; return; } // phải có ít nhất 1
-      save({ ocrLangs: langs });
-    };
-    label.append(cb, document.createTextNode(name));
-    box.appendChild(label);
-  }
-
-  for (const r of document.querySelectorAll('input[name=selMode]')) {
-    r.checked = r.value === settings.selectionMode;
-    r.onchange = () => save({ selectionMode: r.value });
-  }
-
   // Nút nổi trên trang. Bật lại → bỏ luôn trang hiện tại khỏi danh sách "ẩn trên trang này".
-  // (trạng thái theo tab đang xem → cập nhật trong refreshTarget)
   const dockBox = $('dockEnabled');
   dockBox.onchange = async () => {
     const { dockHidden: cur = [] } = await chrome.storage.sync.get({ dockHidden: [] });
@@ -71,35 +33,41 @@ async function init() {
       : { dockEnabled: false });
   };
 
-  // Bộ dịch
-  const engBox = $('ollamaBox');
-  const model = $('ollamaModel');
-  model.value = settings.ollamaModel;
-  for (const r of document.querySelectorAll('input[name=engine]')) {
-    r.checked = r.value === settings.engine;
-    r.onchange = async () => {
-      await save({ engine: r.value });
-      engBox.hidden = r.value !== 'ollama';
-      if (r.value === 'ollama') checkOllama();
-    };
-  }
-  engBox.hidden = settings.engine !== 'ollama';
-  model.onchange = () => save({ ollamaModel: model.value.trim() || 'translategemma:4b' }).then(checkOllama);
-  $('btnCheck').onclick = checkOllama;
-  if (settings.engine === 'ollama') checkOllama();
+  // Bộ dịch: một ô chọn ở màn hình chính (Google mặc định, hoặc một mô hình Ollama)
+  const sel = $('engineSel');
+  let engine = settings.engine === 'ollama' ? 'ollama' : 'google';
+  let ollamaModel = settings.ollamaModel || DEFAULT_OLLAMA_MODEL;
 
-  // Khôi phục nội dung đang gõ dở
-  const { popupDraft = '' } = await chrome.storage.session.get('popupDraft').catch(() => ({}));
-  input.value = popupDraft;
-  input.oninput = () => chrome.storage.session.set({ popupDraft: input.value }).catch(() => {});
+  function renderEngine() {
+    const presets = OLLAMA_PRESETS.map(([id]) => id);
+    const models = presets.includes(ollamaModel) ? presets : [...presets, ollamaModel];
+    sel.textContent = '';
+    sel.add(new Option('Google Translate', 'google'));
+    for (const m of models) {
+      const label = (OLLAMA_PRESETS.find(([id]) => id === m) || [m, m])[1];
+      sel.add(new Option(label + ' (Ollama)', 'ollama:' + m));
+    }
+    sel.value = engine === 'ollama' ? 'ollama:' + ollamaModel : 'google';
+    if (engine === 'ollama') checkOllama(ollamaModel);
+    else $('ollamaStatus').hidden = true;
+  }
+  sel.onchange = () => {
+    if (sel.value === 'google') { engine = 'google'; save({ engine }); }
+    else { engine = 'ollama'; ollamaModel = sel.value.slice('ollama:'.length); save({ engine, ollamaModel }); }
+    renderEngine();
+  };
+  renderEngine();
 }
 
-async function checkOllama() {
+let checkSeq = 0;
+async function checkOllama(want) {
+  const seq = ++checkSeq;
   const st = $('ollamaStatus');
+  st.hidden = false;
   st.className = 'muted';
   st.textContent = 'Đang kiểm tra…';
-  const want = $('ollamaModel').value.trim() || 'translategemma:4b';
   const r = await chrome.runtime.sendMessage({ type: 'ollamaStatus', override: { ollamaModel: want } });
+  if (seq !== checkSeq) return; // đã đổi sang lựa chọn khác trong lúc chờ
   if (!r || !r.ok) {
     st.className = 'muted bad';
     st.textContent = (r && r.error ? r.error : 'Không kết nối được Ollama') + '. Hãy mở ứng dụng Ollama. (Tạm thời sẽ dùng Google.)';
@@ -112,46 +80,6 @@ async function checkOllama() {
   }
 }
 
-// ─── Dịch nhanh ───
-
-async function translate() {
-  const text = input.value.trim();
-  if (!text) return;
-  btn.disabled = true;
-  btn.textContent = 'Đang dịch…';
-  output.hidden = false;
-  output.className = 'output';
-  output.textContent = '…';
-  $('btnCopy').hidden = true;
-  try {
-    const res = await chrome.runtime.sendMessage({ type: 'translate', text, targetLang: target.value });
-    if (!res || !res.ok) throw new Error((res && res.error) || 'Dịch thất bại');
-    output.textContent = res.translations[0];
-    $('detected').textContent = res.same && res.same[0]
-      ? 'Đã là ' + langName(target.value) + ' — không cần dịch'
-      : langName(res.detected) + ' → ' + langName(target.value) +
-        (res.engine === 'ollama' ? ' · AI trên máy' : '') + (res.warning ? ' ⚠' : '');
-    $('detected').title = res.warning || '';
-    $('btnCopy').hidden = false;
-  } catch (e) {
-    output.className = 'output error';
-    output.textContent = 'Lỗi: ' + (e.message || e);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Dịch';
-  }
-}
-
-btn.onclick = translate;
-input.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); translate(); }
-});
-$('btnCopy').onclick = async () => {
-  await navigator.clipboard.writeText(output.textContent);
-  $('btnCopy').textContent = 'Đã chép ✓';
-  setTimeout(() => { $('btnCopy').textContent = 'Sao chép'; }, 1500);
-};
-
 // ─── Dịch trang đang xem (ảnh truyện / văn bản) ───
 // Popup là cửa sổ riêng luôn mở → "trang hiện tại" là tab đang xem ở cửa sổ trình duyệt dùng gần nhất,
 // và phải cập nhật lại mỗi khi đổi tab / đổi cửa sổ / tải trang mới.
@@ -163,16 +91,50 @@ let targetWindowId = null; // cửa sổ trình duyệt để mở side panel
 let ownWindowId = null;
 let refreshSeq = 0;
 
-async function sendTab(type, action) {
+async function sendTab(type, action, extra = {}) {
   const tabId = activeTab.id;
   try {
-    return await chrome.tabs.sendMessage(tabId, { type, action });
+    return await chrome.tabs.sendMessage(tabId, { type, action, ...extra });
   } catch (_) {
     // Trang mở trước khi cài extension → tiêm content script rồi thử lại
     await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ['content/content.js'] });
-    return chrome.tabs.sendMessage(tabId, { type, action });
+    return chrome.tabs.sendMessage(tabId, { type, action, ...extra });
   }
 }
+
+// ─── Ô "Từ": ngôn ngữ chữ trong ảnh — tự nhận diện trên trang; chỉ mở cho chọn khi không nhận diện được ───
+const srcSel = $('srcSel');
+// Tên ngắn (bỏ phần trong ngoặc) cho vừa ô nằm ngang
+const ocrName = (langs) => langs
+  .map((c) => (OCR_LANGS.find(([k]) => k === c) || [c, c])[1].replace(/\s*\(.*\)$/, ''))
+  .join(' + ');
+
+function renderSrc(ocr) {
+  const editable = !!ocr && (ocr.failed || ocr.source === 'manual');
+  if (document.activeElement === srcSel && editable) return; // đang mở danh sách chọn → đừng dựng lại
+  srcSel.textContent = '';
+  srcSel.disabled = !editable;
+  srcSel.classList.toggle('need', !!(ocr && ocr.failed));
+  if (!editable) {
+    const text = ocr && ocr.langs ? ocrName(ocr.langs) + ' (tự nhận)'
+      : ocr && ocr.busy ? 'Đang nhận diện…' : 'Tự nhận diện';
+    srcSel.add(new Option(text, ''));
+    return;
+  }
+  if (ocr.failed) {
+    const ph = new Option('Chọn ngôn ngữ…', '');
+    ph.disabled = true;
+    srcSel.add(ph);
+  }
+  for (const [code, name] of OCR_LANGS) srcSel.add(new Option(name, code));
+  srcSel.value = ocr.failed ? '' : (ocr.langs || [])[0] || '';
+}
+srcSel.onchange = async () => {
+  const code = srcSel.value;
+  if (!code || !activeTab) return;
+  srcSel.blur();
+  try { pageTile.render(await sendTab('ocrLang', 'set', { code })); } catch (_) { /* ignore */ }
+};
 
 /** Ô chọn chế độ (chưa dịch ngay — bấm nút "Dịch trang" mới chạy). Dòng phụ hiện trạng thái khi đang chạy. */
 const tiles = {};
@@ -194,6 +156,14 @@ function updateGo() {
   const running = !!(t && t.active);
   go.textContent = running ? 'Dừng dịch' : 'Dịch trang';
   go.classList.toggle('stop', running);
+
+  // Đang dịch → khoá các lựa chọn (chế độ, ngôn ngữ, bộ dịch); muốn đổi thì bấm "Dừng dịch" trước.
+  // Riêng ô "Từ" vẫn mở khi không nhận diện được ngôn ngữ (bắt buộc phải chọn).
+  const busy = Object.values(tiles).some((x) => x.active);
+  if (busy || tabOk) for (const x of Object.values(tiles)) x.el.disabled = busy;
+  $('target').disabled = busy;
+  $('engineSel').disabled = busy;
+  if (busy && !srcSel.classList.contains('need')) srcSel.disabled = true;
 }
 $('btnGo').onclick = () => { if (selected) tiles[selected].toggle(); };
 
@@ -208,9 +178,11 @@ function makeTile(key, id, statusId, msgType, describe) {
       b.disabled = true;
       b.classList.remove('on');
       sub.textContent = idle;
+      if (tile.onStatus) tile.onStatus(null);
       updateGo();
     },
     render(st) {
+      if (tile.onStatus) tile.onStatus(st);
       tile.active = !!(st && st.active);
       b.disabled = false;
       b.classList.toggle('on', tile.active);
@@ -238,6 +210,7 @@ function makeTile(key, id, statusId, msgType, describe) {
 
 const pageTile = makeTile('page', 'btnPage', 'pageStatus', 'pageMode',
   (st) => (st.total ? `Đã dịch ${st.done}/${st.total} ảnh` : 'Đang tìm ảnh…'));
+pageTile.onStatus = (st) => renderSrc(st && st.ocr);
 const textTile = makeTile('text', 'btnText', 'textStatus', 'pageText',
   (st) => (st.total && st.done < st.total ? `Đang dịch ${st.done}/${st.total} đoạn` : `Đã dịch ${st.done || 0} đoạn`));
 
@@ -268,7 +241,7 @@ async function refreshTarget(force = true) {
   host = '';
   try { host = new URL(tab.url).hostname; } catch (_) { /* ignore */ }
 
-  // Công tắc nút nổi (Cài đặt) theo trang đang xem
+  // Công tắc nút nổi theo trang đang xem
   const { dockEnabled = true, dockHidden = [] } =
     await chrome.storage.sync.get({ dockEnabled: true, dockHidden: [] });
   if (seq !== refreshSeq) return;

@@ -96,7 +96,7 @@ Lần đầu dùng mỗi ngôn ngữ, extension tải dữ liệu nhận dạng 
 - Không cần đặt `OLLAMA_ORIGINS`: extension tự gỡ header `Origin` khỏi các request nó gửi tới Ollama trên máy.
 - Ollama tắt / lỗi → extension tự chuyển sang Google và hiện thông báo.
 - Mô hình được giữ trong VRAM 30 phút sau lần dịch cuối cho nhanh (~3–4 GB VRAM). Muốn giải phóng ngay: `ollama stop translategemma:4b`.
-- Có thể đổi sang mô hình khác trong ô **Mô hình** (ví dụ bản 12B nếu GPU lớn hơn). Prompt được viết theo định dạng của TranslateGemma.
+- Có thể đổi sang mô hình khác trong ô **Mô hình** (ví dụ bản 12B nếu GPU lớn hơn). Tên chứa `translategemma` dùng prompt riêng của TranslateGemma; mọi mô hình khác (vd. `qwen2.5:7b`, bản Instruct) dùng system prompt dịch chung.
 - AI cần biết ngôn ngữ nguồn: extension đoán theo chữ viết (kana → Nhật, Hangul → Hàn, Hán tự → Nhật/Trung theo ngôn ngữ OCR đã chọn, chữ Latin → Anh hoặc ngôn ngữ OCR đã chọn).
 
 ## Cách hoạt động của pipeline OCR → dịch → vẽ
