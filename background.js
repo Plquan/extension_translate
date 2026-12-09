@@ -1,18 +1,20 @@
-import { getSettings } from './shared/languages.js';
+import { getSettings, LANG_EN as LANG_NAMES } from './shared/languages.js';
 
 // ───────────────────────── Context menu & phím tắt ─────────────────────────
+// Menu chuột phải chỉ giữ việc gắn với chỗ bấm (1 ảnh, chữ bôi đen). Dịch cả trang / mở agent
+// đã có ở popup, nút nổi và phím tắt.
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: 'dta-translate-image',
-      title: 'Dịch đè lên ảnh này',
+      title: 'Dịch ảnh này',
       contexts: ['image'],
     });
     chrome.contextMenus.create({
       id: 'dta-translate-page',
-      title: 'Dịch tất cả ảnh trên trang (truyện tranh)',
-      contexts: ['page', 'image', 'frame'],
+      title: 'Dịch tất cả ảnh trên trang',
+      contexts: ['image'],
     });
     chrome.contextMenus.create({
       id: 'dta-translate-selection',
@@ -21,6 +23,12 @@ chrome.runtime.onInstalled.addListener(() => {
     });
   });
 });
+
+// Side panel chứa AI Agent; mở bằng phím tắt hoặc nút trong popup.
+function openAgentPanel(tab) {
+  if (!chrome.sidePanel || !tab) return;
+  chrome.sidePanel.open({ windowId: tab.windowId }).catch((e) => console.warn('sidePanel.open', e));
+}
 
 async function sendToFrame(tabId, frameId, message) {
   const opts = typeof frameId === 'number' ? { frameId } : {};
@@ -53,11 +61,17 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   }
 });
 
-chrome.commands.onCommand.addListener(async (command) => {
+chrome.commands.onCommand.addListener(async (command, cmdTab) => {
+  // sidePanel.open phải được gọi ngay trong cử chỉ người dùng (trước mọi await)
+  if (command === 'open-agent') { openAgentPanel(cmdTab); return; }
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab || tab.id == null) return;
   if (command === 'translate-page') {
     sendToFrame(tab.id, undefined, { type: 'pageMode', action: 'toggle' }).catch(() => {});
+    return;
+  }
+  if (command === 'translate-page-text') {
+    sendToFrame(tab.id, undefined, { type: 'pageText', action: 'toggle' }).catch(() => {});
     return;
   }
   if (command !== 'translate-selection') return;
@@ -87,7 +101,7 @@ async function ensureOffscreen() {
       .createDocument({
         url: OFFSCREEN_URL,
         reasons: ['WORKERS'],
-        justification: 'Chạy OCR Tesseract.js trong Web Worker',
+        justification: 'Chạy các mô hình OCR (onnxruntime-web) và vẽ bản dịch trong Web Worker',
       })
       .catch((e) => {
         if (!String(e).includes('single offscreen')) throw e;
@@ -273,7 +287,7 @@ async function googleTranslateBatch(texts, tl, sl = 'auto') {
       try {
         const r = await googleTranslate(group.map((p) => p.text).join('\n'), tl, sl);
         const lines = r.text.split('\n');
-        if (lines.length === group.length) {
+        if (lines.length === group.length && lines.every((l) => l.trim())) {
           group.forEach((p, i) => { p.out = lines[i].trim(); });
           if (r.detected) detected = r.detected;
           return;
@@ -295,12 +309,6 @@ async function googleTranslateBatch(texts, tl, sl = 'auto') {
 
 // ───────────────────────── Dịch bằng AI trên máy (Ollama) ─────────────────────────
 
-const LANG_NAMES = {
-  en: 'English', vi: 'Vietnamese', ja: 'Japanese', 'zh-CN': 'Chinese (Simplified)', 'zh-TW': 'Chinese (Traditional)',
-  ko: 'Korean', fr: 'French', de: 'German', es: 'Spanish', pt: 'Portuguese', it: 'Italian', ru: 'Russian',
-  th: 'Thai', id: 'Indonesian', ms: 'Malay', lo: 'Lao', km: 'Khmer', hi: 'Hindi', ar: 'Arabic', tr: 'Turkish',
-  nl: 'Dutch', pl: 'Polish', uk: 'Ukrainian',
-};
 const OCR_TO_LANG = { fra: 'fr', deu: 'de', spa: 'es', por: 'pt', ita: 'it', ind: 'id', vie: 'vi', rus: 'ru', tha: 'th' };
 
 /**
@@ -332,18 +340,19 @@ const OLLAMA_RULE_ID = 999999001;
 let ollamaRuleReady = null;
 function ensureOllamaRule() {
   if (!ollamaRuleReady) {
+    const base = {
+      priority: 2,
+      action: { type: 'modifyHeaders', requestHeaders: [{ header: 'Origin', operation: 'remove' }] },
+    };
+    const urlFilter = '^https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?/(api|v1)/';
     ollamaRuleReady = chrome.declarativeNetRequest.updateSessionRules({
-      removeRuleIds: [OLLAMA_RULE_ID],
-      addRules: [{
-        id: OLLAMA_RULE_ID,
-        priority: 2,
-        action: { type: 'modifyHeaders', requestHeaders: [{ header: 'Origin', operation: 'remove' }] },
-        condition: {
-          regexFilter: '^https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?/api/',
-          tabIds: [chrome.tabs.TAB_ID_NONE],
-          resourceTypes: ['xmlhttprequest'],
-        },
-      }],
+      removeRuleIds: [OLLAMA_RULE_ID, OLLAMA_RULE_ID + 1],
+      addRules: [
+        // Request từ service worker / offscreen (không thuộc tab nào)
+        { ...base, id: OLLAMA_RULE_ID, condition: { regexFilter: urlFilter, tabIds: [chrome.tabs.TAB_ID_NONE], resourceTypes: ['xmlhttprequest'] } },
+        // Request từ trang của extension (side panel, popup) — khớp theo nơi khởi tạo là chính extension này
+        { ...base, id: OLLAMA_RULE_ID + 1, condition: { regexFilter: urlFilter, initiatorDomains: [chrome.runtime.id], resourceTypes: ['xmlhttprequest'] } },
+      ],
     }).catch((e) => { ollamaRuleReady = null; throw e; });
   }
   return ollamaRuleReady;
@@ -411,12 +420,67 @@ async function ollamaTranslateBatch(texts, tl, sl, settings, ocrLangs) {
     counts[src] = (counts[src] || 0) + 1;
     if (src.split('-')[0] === tl.split('-')[0]) { p.out = p.text; return; }
     p.out = await ollamaTranslate(p.text, src, tl, settings);
+    // Mô hình trả về rỗng → đoạn đó sẽ bị bỏ trắng khi vẽ (giữ nguyên chữ gốc) → dịch riêng đoạn đó bằng Google
+    if (!p.out) {
+      console.warn('Ollama trả về rỗng, dùng Google cho:', p.text);
+      p.out = (await translateOne(p.text, tl, src)).text.trim() || p.text;
+    }
   });
   const detected = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || sl;
   const translations = structure.map((lines) =>
     lines.map((parts) => parts.map((p) => p.out ?? p.text).join(noSpaceJoin ? '' : ' ')).join('\n')
   );
   return { translations, detected, engine: 'ollama' };
+}
+
+// ───────────────────────── Bỏ qua đoạn đã đúng ngôn ngữ đích ─────────────────────────
+
+const VI_ONLY = /[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i; // dấu riêng của tiếng Việt (không dùng â ê ô à é… vì Pháp/Bồ cũng có)
+
+/**
+ * Đoạn chữ này có chắc chắn đã là ngôn ngữ đích không (chỉ dựa vào chữ viết, không gọi mạng)?
+ * Chỉ khẳng định khi chắc: Nhật, Hàn, Thái, Nga, Ả Rập, Hindi, Việt. Chữ Latin khác (Anh/Pháp/Đức…) và Hán tự
+ * không phân biệt được bằng cách này → trả về false (sẽ dịch bình thường, kết quả giống hệt bản gốc thì cũng bị bỏ qua).
+ * Đoạn không có chữ cái nào (số, dấu câu) cũng coi là không cần dịch.
+ */
+function alreadyTargetLang(text, tl) {
+  const n = (text.match(/\p{L}/gu) || []).length;
+  if (!n) return true;
+  const ratio = (re) => (text.match(re) || []).length / n;
+  // Các dải ký tự: ja = kana U+3040–30FF + Hán tự; ko = Hangul; th = Thái; ru = Cyrillic; ar = Ả Rập; hi = Devanagari
+  switch (String(tl).split('-')[0]) {
+    case 'ja': return /[぀-ヿｦ-ﾟ]/.test(text) && ratio(/[぀-ヿｦ-ﾟ㐀-鿿]/g) >= 0.6;
+    case 'ko': return ratio(/[가-힯ᄀ-ᇿ㄰-㆏]/g) >= 0.6;
+    case 'th': return ratio(/[฀-๿]/g) >= 0.6;
+    case 'ru': return ratio(/[Ѐ-ӿ]/g) >= 0.6 && !/[іїєґў]/i.test(text); // trừ tiếng Ukraina/Belarus
+    case 'ar': return ratio(/[؀-ۿ]/g) >= 0.6 && !/[پچژگ]/.test(text);    // trừ tiếng Ba Tư
+    case 'hi': return ratio(/[ऀ-ॿ]/g) >= 0.6;
+    case 'vi': {
+      const words = text.split(/\s+/).filter((w) => /\p{L}/u.test(w));
+      return words.length > 0 && words.filter((w) => VI_ONLY.test(w)).length / words.length >= 0.3;
+    }
+    default: return false;
+  }
+}
+
+/**
+ * Dịch nhưng bỏ qua đoạn đã đúng ngôn ngữ đích (không gọi bộ dịch). Trả thêm `same[i]` = true cho đoạn
+ * không cần dịch: đã là ngôn ngữ đích, không có chữ, hoặc bản dịch giống hệt bản gốc (tên riêng, tiếng động…).
+ */
+async function translateSkippingSame(texts, tl, sl, settings, ocrLangs) {
+  const src = texts.map((t) => String(t ?? ''));
+  const sameSource = sl && sl !== 'auto' && String(sl).split('-')[0] === String(tl).split('-')[0];
+  const same = src.map((t) => sameSource || alreadyTargetLang(t, tl));
+  const todo = src.map((_, i) => i).filter((i) => !same[i]);
+  const engine = settings.engine === 'ollama' ? 'ollama' : 'google';
+  if (!todo.length) return { translations: src, detected: tl, engine, same };
+  const r = await translateBatch(todo.map((i) => src[i]), tl, sl, settings, ocrLangs);
+  const translations = src.slice();
+  todo.forEach((i, k) => {
+    translations[i] = r.translations[k];
+    if (String(r.translations[k] ?? '').trim() === src[i].trim()) same[i] = true;
+  });
+  return { ...r, translations, same };
 }
 
 /** Chọn bộ dịch theo cài đặt. AI trên máy lỗi (chưa bật Ollama…) → tự chuyển sang Google. */
@@ -451,7 +515,9 @@ async function ollamaStatus(settings) {
 
 // ───────────────────────── Nhận message ─────────────────────────
 
-const BG_MESSAGE_TYPES = new Set(['translate', 'fetchImage', 'ensureOffscreen', 'getSettings', 'relayProgress', 'ollamaStatus']);
+const BG_MESSAGE_TYPES = new Set([
+  'translate', 'fetchImage', 'ensureOffscreen', 'getSettings', 'relayProgress', 'ollamaStatus', 'ensureOllamaRule',
+]);
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || msg.target === 'offscreen') return false; // để offscreen document xử lý
@@ -461,13 +527,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     switch (msg.type) {
       case 'translate': {
         const settings = await getSettings();
+        // engine: cho phép agent ép dùng Google làm bản nháp (tránh tranh VRAM với LLM của agent)
+        if (msg.engine === 'google' || msg.engine === 'ollama') settings.engine = msg.engine;
         const tl = msg.targetLang || settings.targetLang;
         const texts = Array.isArray(msg.texts) ? msg.texts : [msg.text];
-        const r = await translateBatch(texts, tl, msg.sourceLang || 'auto', settings, msg.ocrLangs);
+        const r = await translateSkippingSame(texts, tl, msg.sourceLang || 'auto', settings, msg.ocrLangs);
         return { ok: true, ...r, targetLang: tl };
       }
       case 'ollamaStatus':
         return ollamaStatus({ ...(await getSettings()), ...(msg.override || {}) });
+      case 'ensureOllamaRule':
+        await ensureOllamaRule();
+        return { ok: true };
       case 'fetchImage':
         return { ok: true, dataUrl: await fetchImageAsDataUrl(msg.url, msg.referer) };
       case 'ensureOffscreen':

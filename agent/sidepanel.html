@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <title>AI Agent dịch truyện</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <header>
+    <span class="logo">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M5 9h14v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z"/><circle cx="9.5" cy="13.5" r="1"/><circle cx="14.5" cy="13.5" r="1"/></svg>
+    </span>
+    <div class="title">
+      <h1>AI Agent dịch truyện</h1>
+      <span id="modelBadge" class="muted"></span>
+    </div>
+    <label class="lang" title="Dịch sang">
+      <select id="targetLang"></select>
+    </label>
+    <button id="btnMemory" class="icon" title="Bộ nhớ bộ truyện (thuật ngữ, văn phong)">
+      <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>
+    </button>
+    <button id="btnSettings" class="icon" title="Mô hình AI">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+    <button id="btnNew" class="icon" title="Hội thoại mới">
+      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+  </header>
+
+  <section id="settings" class="panel" hidden>
+    <label>Nhà cung cấp
+      <select id="provider"></select>
+    </label>
+    <label>Địa chỉ API
+      <input id="baseUrl" type="text" spellcheck="false">
+    </label>
+    <label>Mô hình (cần hỗ trợ tool-calling)
+      <input id="model" type="text" spellcheck="false">
+    </label>
+    <label id="keyRow">API key
+      <input id="apiKey" type="password" spellcheck="false" placeholder="Chỉ lưu trên máy này">
+    </label>
+    <div class="row">
+      <button id="btnCheck">Kiểm tra kết nối</button>
+      <span id="checkStatus" class="muted"></span>
+    </div>
+    <p class="muted small">Gợi ý: Ollama + <code>qwen2.5:7b</code> (GPU 8 GB), hoặc Gemini <code>gemini-2.5-flash</code> (có gói miễn phí).</p>
+  </section>
+
+  <section id="memoryPanel" class="panel" hidden>
+    <p class="muted small"><code id="seriesKey">—</code> · OCR: <b id="memOcr">—</b> · <b id="memChapters">0</b> chương</p>
+    <label>Văn phong / quy tắc riêng
+      <textarea id="memStyle" rows="2" placeholder="vd: xưng hô ta – ngươi; giữ nguyên tên tiếng Hàn"></textarea>
+    </label>
+    <div class="row end"><button id="btnSaveStyle">Lưu văn phong</button></div>
+    <h3>Thuật ngữ (<span id="memCount">0</span>)</h3>
+    <div class="gloss-add">
+      <input id="gSrc" type="text" placeholder="Gốc">
+      <input id="gTgt" type="text" placeholder="Dịch">
+      <button id="btnAddTerm">Thêm</button>
+    </div>
+    <table id="glossary"><tbody></tbody></table>
+    <div class="row end"><button id="btnForget" class="danger">Xoá bộ nhớ bộ truyện này</button></div>
+  </section>
+
+  <div id="plan" hidden>
+    <div class="plan-title">Kế hoạch</div>
+    <ol id="planList"></ol>
+  </div>
+
+  <main id="log">
+    <div class="welcome">
+      <p>Mở một chương truyện rồi giao việc bằng lời, hoặc chọn nhanh bên dưới. Agent tự dò ngôn ngữ, OCR, dịch theo ngữ cảnh và nhớ tên nhân vật cho các chương sau.</p>
+    </div>
+  </main>
+
+  <div class="chips" id="chips">
+    <button data-q="Dịch toàn bộ chương này">Dịch cả chương</button>
+    <button data-q="Dịch thử 3 ảnh đầu tiên có chữ">Dịch thử 3 ảnh</button>
+    <button data-q="Xoá hết bản dịch trên trang">Xoá bản dịch</button>
+  </div>
+
+  <footer>
+    <textarea id="input" rows="2" placeholder="Giao việc cho agent… (Enter để gửi)"></textarea>
+    <button id="btnSend" class="primary">Gửi</button>
+    <button id="btnStop" class="danger" hidden>Dừng</button>
+  </footer>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>

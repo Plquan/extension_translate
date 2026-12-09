@@ -25,10 +25,18 @@ export const TRANSLATE_LANGS = [
   ['uk', 'Tiếng Ukraina'],
 ];
 
-// Ngôn ngữ OCR (mã Tesseract). Dữ liệu ~1–15MB/ngôn ngữ, tải 1 lần rồi lưu cache.
+// Tên tiếng Anh (dùng trong prompt cho mô hình AI)
+export const LANG_EN = {
+  en: 'English', vi: 'Vietnamese', ja: 'Japanese', 'zh-CN': 'Chinese (Simplified)', 'zh-TW': 'Chinese (Traditional)',
+  ko: 'Korean', fr: 'French', de: 'German', es: 'Spanish', pt: 'Portuguese', it: 'Italian', ru: 'Russian',
+  th: 'Thai', id: 'Indonesian', ms: 'Malay', lo: 'Lao', km: 'Khmer', hi: 'Hindi', ar: 'Arabic', tr: 'Turkish',
+  nl: 'Dutch', pl: 'Polish', uk: 'Ukrainian',
+};
+
+// Ngôn ngữ chữ trong ảnh (OCR bằng PaddleOCR). Mô hình ~8–85MB/nhóm, tải 1 lần rồi lưu cache.
+// Chưa có tiếng Việt: mô hình không có chữ Việt có dấu thanh.
 export const OCR_LANGS = [
   ['eng', 'Tiếng Anh'],
-  ['vie', 'Tiếng Việt'],
   ['jpn', 'Tiếng Nhật (ngang)'],
   ['jpn_vert', 'Tiếng Nhật (dọc – manga)'],
   ['chi_sim', 'Tiếng Trung Giản thể'],
@@ -51,10 +59,13 @@ export const DEFAULT_SETTINGS = {
   engine: 'google', // 'google' | 'ollama'
   ollamaModel: 'translategemma:4b',
   ollamaUrl: 'http://127.0.0.1:11434',
+  fontSize: 0, // cỡ chữ vẽ trên ảnh (px trên màn hình), 0 = tự động
 };
 
 export async function getSettings() {
   const s = await chrome.storage.sync.get(DEFAULT_SETTINGS);
+  // Bỏ mã không còn hỗ trợ (vd 'vie' đã lưu từ bản cũ)
+  if (Array.isArray(s.ocrLangs)) s.ocrLangs = s.ocrLangs.filter((c) => OCR_LANGS.some(([k]) => k === c));
   if (!Array.isArray(s.ocrLangs) || s.ocrLangs.length === 0) s.ocrLangs = ['eng'];
   return s;
 }

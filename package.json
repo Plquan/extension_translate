@@ -1,0 +1,12 @@
+{
+  "name": "comic-translator-agent",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Chrome extension: AI Agent dịch truyện tranh (Manifest V3). File này chỉ dùng để chạy test bằng Node, extension không cần build.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/",
+    "sim": "node tests/sim-agent.mjs en",
+    "sim:ko": "node tests/sim-agent.mjs ko"
+  }
+}

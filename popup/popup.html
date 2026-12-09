@@ -2,75 +2,103 @@
 <html lang="vi">
 <head>
   <meta charset="utf-8">
+  <title>Dịch Ảnh</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <header>
-    <img src="../icons/icon32.png" alt="">
-    <h1>Dịch Ảnh &amp; Văn Bản</h1>
+  <header class="top">
+    <span class="logo">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h8M8 3v2M10 5c0 4-2.5 7-6 8.5M6 9c1 2 3 3.5 5 4.5"/><path d="M12.5 21l4-9 4 9M14 18h5"/></svg>
+    </span>
+    <h1 id="title">Dịch Ảnh</h1>
+    <label class="lang" title="Dịch sang">
+      <select id="target"></select>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </label>
+    <button id="btnSettings" class="icon" title="Cài đặt" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
   </header>
 
-  <section class="card" id="pageCard">
-    <h2>Đọc truyện tranh</h2>
-    <button id="btnPage" class="primary wide" disabled>Dịch tất cả ảnh trên trang này</button>
-    <p id="pageStatus" class="muted center"></p>
-    <label class="radio"><input type="checkbox" id="autoSite" disabled> Tự động dịch khi mở <b id="siteName">trang này</b></label>
-  </section>
+  <!-- ───────── Màn hình chính ───────── -->
+  <main id="home" class="panel">
+    <div class="tiles">
+      <button id="btnPage" class="tile" aria-pressed="false" disabled title="Alt+Shift+M">
+        <span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg></span>
+        <b>Dịch ảnh</b>
+        <small id="pageStatus">Manga, webtoon</small>
+      </button>
+      <button id="btnText" class="tile" aria-pressed="false" disabled title="Alt+Shift+W">
+        <span class="ic"><svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg></span>
+        <b>Dịch văn bản</b>
+        <small id="textStatus">Truyện chữ, bài viết</small>
+      </button>
+    </div>
+    <button id="btnGo" class="primary go" disabled>Dịch trang</button>
+    <p id="pageNote" class="muted center" hidden>Không dùng được ở trang này</p>
 
-  <section class="card">
-    <div class="row">
-      <label for="target">Dịch sang</label>
-      <select id="target"></select>
+    <div id="pageExtras">
+      <button id="btnAgent" class="row-btn" title="Alt+Shift+A">
+        <span class="ic ic-agent"><svg viewBox="0 0 24 24"><path d="M12 3v3M5 9h14v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z"/><circle cx="9.5" cy="13.5" r="1"/><circle cx="14.5" cy="13.5" r="1"/></svg></span>
+        <span class="tx"><b>AI Agent dịch truyện</b><small>Hiểu ngữ cảnh, nhớ tên nhân vật</small></span>
+        <svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+      </button>
     </div>
-    <textarea id="input" placeholder="Nhập hoặc dán văn bản cần dịch… (Ctrl+Enter để dịch)"></textarea>
-    <div class="row end">
-      <span id="detected" class="muted"></span>
-      <button id="btnTranslate" class="primary">Dịch</button>
-    </div>
-    <div id="output" class="output" hidden></div>
-    <div class="row end" id="outActions" hidden>
-      <button id="btnCopy">Sao chép</button>
-    </div>
-  </section>
 
-  <section class="card">
-    <h2>Bộ dịch</h2>
-    <label class="radio"><input type="radio" name="engine" value="google"> Google Dịch (cần mạng)</label>
-    <label class="radio"><input type="radio" name="engine" value="ollama"> AI trên máy (Ollama) — không cần mạng</label>
-    <div id="ollamaBox" hidden>
-      <div class="row" style="margin-top:6px">
-        <label for="ollamaModel">Mô hình</label>
-        <input id="ollamaModel" type="text" spellcheck="false" placeholder="translategemma:4b">
-        <button id="btnCheck">Kiểm tra</button>
+    <div class="editor">
+      <textarea id="input" rows="2" placeholder="Dán văn bản để dịch nhanh…"></textarea>
+      <div class="editor-bar">
+        <span id="detected" class="muted">Ctrl+Enter</span>
+        <button id="btnCopy" class="ghost" hidden>Sao chép</button>
+        <button id="btnTranslate" class="primary">Dịch</button>
       </div>
-      <p id="ollamaStatus" class="muted" style="margin-top:6px"></p>
+      <div id="output" class="output" hidden></div>
     </div>
-  </section>
+  </main>
 
-  <section class="card">
-    <h2>Ngôn ngữ chữ trong ảnh (OCR)</h2>
-    <p class="muted">Chọn đúng ngôn ngữ trong ảnh để nhận dạng chính xác. Chọn càng nhiều thì càng chậm. Dữ liệu được tải 1 lần (vài MB) rồi lưu lại.</p>
-    <div id="ocrLangs" class="grid"></div>
-  </section>
+  <!-- ───────── Cài đặt ───────── -->
+  <main id="settings" class="panel" hidden>
+    <h2>Bộ dịch</h2>
+    <div class="group pad">
+      <div class="seg">
+        <label><input type="radio" name="engine" value="google"><span>Google</span></label>
+        <label><input type="radio" name="engine" value="ollama"><span>AI trên máy (Ollama)</span></label>
+      </div>
+      <div id="ollamaBox" hidden>
+        <div class="row">
+          <input id="ollamaModel" type="text" spellcheck="false" placeholder="translategemma:4b" title="Mô hình Ollama">
+          <button id="btnCheck" class="ghost">Kiểm tra</button>
+        </div>
+        <p id="ollamaStatus" class="muted"></p>
+      </div>
+    </div>
 
-  <section class="card">
-    <h2>Khi bôi đen văn bản</h2>
-    <label class="radio"><input type="radio" name="selMode" value="icon"> Hiện nút “Dịch” nhỏ</label>
-    <label class="radio"><input type="radio" name="selMode" value="instant"> Dịch ngay lập tức</label>
-    <label class="radio"><input type="radio" name="selMode" value="off"> Tắt</label>
-  </section>
+    <h2>Trên trang web</h2>
+    <div class="group">
+      <label class="item">
+        <span class="tx"><b>Bảng dịch trên trang</b><small>Tab nhỏ ở mép màn hình</small></span>
+        <input type="checkbox" id="dockEnabled" class="switch">
+      </label>
+      <div class="item">
+        <span class="tx"><b>Bôi đen chữ</b></span>
+        <div class="seg small">
+          <label><input type="radio" name="selMode" value="icon"><span>Hiện nút</span></label>
+          <label><input type="radio" name="selMode" value="instant"><span>Dịch ngay</span></label>
+          <label><input type="radio" name="selMode" value="off"><span>Tắt</span></label>
+        </div>
+      </div>
+    </div>
 
-  <section class="card tips">
-    <h2>Cách dùng</h2>
-    <ul>
-      <li><b>Đọc truyện:</b> bấm <i>Dịch tất cả ảnh</i> ở trên, hoặc <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>. Ảnh tải thêm khi cuộn cũng tự dịch.</li>
-      <li><b>Dịch 1 ảnh:</b> chuột phải vào ảnh → <i>Dịch đè lên ảnh này</i>.</li>
-      <li><b>Dịch chữ:</b> bôi đen → bấm nút <i>Dịch</i>, hoặc nhấn <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>.</li>
-      <li>Trên ảnh đã dịch: <i>Gốc</i> để so sánh, <i>⤓</i> để tải ảnh về.</li>
-    </ul>
-  </section>
+    <h2>Chữ trong ảnh (OCR)</h2>
+    <div class="group pad">
+      <div id="ocrLangs" class="chips"></div>
+      <p class="muted">Chọn đúng ngôn ngữ trong ảnh; chọn nhiều thì chậm hơn.</p>
+    </div>
 
-  <div id="saved" class="saved" hidden>Đã lưu ✓</div>
+    <p class="muted keys">Phím tắt: <kbd>Alt+Shift+M</kbd> ảnh · <kbd>Alt+Shift+W</kbd> văn bản · <kbd>Alt+Shift+T</kbd> chữ bôi đen · <kbd>Alt+Shift+A</kbd> agent</p>
+  </main>
+
+  <div id="saved" class="saved" hidden>Đã lưu</div>
   <script type="module" src="popup.js"></script>
 </body>
 </html>
