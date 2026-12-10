@@ -2,7 +2,7 @@
   --bg: #f4f5f7; --surface: #ffffff; --field: #ffffff; --surface-2: #f4f4f5; --text: #18181b; --muted: #71717a;
   --border: #e4e4e7; --border-strong: #d4d4d8;
   --accent: #4f46e5; --accent-hover: #4338ca; --accent-soft: #eef2ff;
-  --ok: #16a34a; --bad: #dc2626; --bad-soft: #fef2f2; --warn: #f59e0b;
+  --ok: #16a34a; --bad: #dc2626; --bad-soft: #fef2f2;
   --radius: 10px; --radius-lg: 14px;
   --shadow: 0 1px 2px rgba(16, 24, 40, .05);
   color-scheme: light dark;
@@ -86,7 +86,6 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
   background: var(--accent-soft); color: var(--accent);
 }
 .ic svg { width: 17px; height: 17px; }
-.ic-agent { background: color-mix(in srgb, var(--warn) 16%, transparent); color: #d97706; }
 
 /* ── Ô chọn ── */
 .select { position: relative; display: flex; align-items: center; min-width: 0; color: var(--muted); }
@@ -101,6 +100,13 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .select select:disabled { cursor: default; background: var(--surface-2); color: var(--muted); border-color: var(--border); padding-right: 12px; }
 .select svg { position: absolute; right: 11px; width: 15px; height: 15px; pointer-events: none; }
 .select:has(select:disabled) svg { display: none; }
+
+.note {
+  width: 100%; resize: vertical; padding: 8px 12px; font: inherit; color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--field);
+}
+.note:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.note:disabled { background: var(--surface-2); color: var(--muted); border-color: var(--border); }
 
 /* ── Nút ── */
 .btn {
@@ -124,9 +130,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
   display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 14px; text-align: left; cursor: pointer;
   border: 0; background: none; transition: background .15s;
 }
-.row-btn + .row-btn { border-top: 1px solid var(--border); }
 .row-btn:hover { background: var(--surface-2); }
-.chev { color: var(--muted); width: 16px; height: 16px; }
 
 .switch {
   appearance: none; flex: none; width: 36px; height: 20px; margin: 0; border-radius: 999px; position: relative;

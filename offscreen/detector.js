@@ -22,7 +22,7 @@ function initOrt() {
   const cores = navigator.hardwareConcurrency || 2;
   ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, Math.max(1, Math.floor(cores / 2))) : 1;
   // Chạy mô hình trong Web Worker riêng. Không bật thì session.run() chiếm luồng chính của offscreen hàng giây —
-  // mà mọi trang của extension (popup, side panel) dùng chung tiến trình/luồng chính đó → popup bị đơ khi đang dịch.
+  // mà mọi trang của extension (vd. popup) dùng chung tiến trình/luồng chính đó → popup bị đơ khi đang dịch.
   ort.env.wasm.proxy = true;
   ort.env.logLevel = 'error';
 }

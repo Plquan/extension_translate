@@ -1,4 +1,5 @@
 import { TRANSLATE_LANGS, OCR_LANGS, getSettings } from '../shared/languages.js';
+import { loadNote, saveNote, seriesKeyFromUrl } from '../shared/note.js';
 
 const $ = (id) => document.getElementById(id);
 const DEFAULT_OLLAMA_MODEL = 'translategemma:4b';
@@ -18,13 +19,41 @@ function renderSrc(ocr) {
 }
 
 let savedTimer;
-async function save(patch) {
-  await chrome.storage.sync.set(patch);
+function flashSaved() {
   const s = $('saved');
   s.hidden = false;
   clearTimeout(savedTimer);
   savedTimer = setTimeout(() => { s.hidden = true; }, 1000);
 }
+async function save(patch) {
+  await chrome.storage.sync.set(patch);
+  flashSaved();
+}
+
+// ─── Ghi chú dịch: lưu theo bộ truyện, tên riêng, xưng hô ───
+const noteBox = $('noteBox');
+let noteKey = '';
+let noteSaving = Promise.resolve();
+
+async function showNote(url) {
+  const key = /^https?:/.test(url || '') ? seriesKeyFromUrl(url) : '';
+  if (key === noteKey && document.activeElement === noteBox) return; // đang gõ thì không ghi đè
+  noteKey = key;
+  await noteSaving;
+  const note = key ? await loadNote(key) : '';
+  if (key !== noteKey) return;
+  noteBox.value = note;
+  updateGo();
+}
+
+noteBox.oninput = () => {
+  const key = noteKey;
+  const note = noteBox.value;
+  noteSaving = noteSaving.then(async () => {
+    await saveNote(key, note);
+    flashSaved();
+  }).catch((e) => console.warn('Không lưu được ghi chú:', e));
+};
 
 async function init() {
   const settings = await getSettings();
@@ -71,6 +100,7 @@ async function init() {
       sel.add(new Option(label + ' (Ollama)', 'ollama:' + m));
     }
     sel.value = engine === 'ollama' ? 'ollama:' + ollamaModel : 'google';
+    $('noteHint').hidden = engine !== 'google';
     if (engine === 'ollama') checkOllama(ollamaModel);
     else $('ollamaStatus').hidden = true;
   }
@@ -110,7 +140,6 @@ async function checkOllama(want) {
 let activeTab = null;
 let host = '';
 let tabOk = false;
-let targetWindowId = null; // cửa sổ trình duyệt để mở side panel
 let ownWindowId = null;
 let refreshSeq = 0;
 
@@ -152,6 +181,7 @@ function updateGo() {
   $('target').disabled = busy;
   srcSel.disabled = busy;
   $('engineSel').disabled = busy;
+  noteBox.disabled = busy || !noteKey;
 }
 $('btnGo').onclick = () => { if (selected) tiles[selected].toggle(); };
 
@@ -221,7 +251,7 @@ async function refreshTarget(force = true) {
   if (seq !== refreshSeq) return;
   if (!force && tab && activeTab && tab.id === activeTab.id && tab.url === activeTab.url) return;
   activeTab = tab;
-  targetWindowId = tab ? tab.windowId : null;
+  showNote(tab && tab.url);
   tabOk = false;
   pageTile.reset();
   textTile.reset();
@@ -260,13 +290,6 @@ chrome.windows.onFocusChanged.addListener((id) => {
 });
 // Tiến độ dịch (kể cả khi bật/tắt bằng nút nổi hay phím tắt trên trang)
 setInterval(() => { if (tabOk) { pageTile.refresh(); textTile.refresh(); } }, 1000);
-
-// sidePanel.open phải gọi ngay trong cú bấm (không await gì trước đó) → dùng id cửa sổ lấy sẵn
-$('btnAgent').onclick = () => {
-  if (targetWindowId == null) return;
-  chrome.sidePanel.open({ windowId: targetWindowId })
-    .catch((e) => setNote('Không mở được side panel: ' + (e.message || e)));
-};
 
 // ─── Cửa sổ tự co giãn chiều cao theo nội dung (chiều rộng/vị trí do người dùng kéo) ───
 let fitQueued = false;

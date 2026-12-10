@@ -1,25 +1,6 @@
-# Comic Translator Agent — Dịch Ảnh & Văn Bản (Chrome/Edge extension)
+# Dịch Ảnh & Văn Bản (Chrome/Edge extension)
 
-**AI Agent dịch truyện tranh ngay trên trang web.** Bạn giao việc bằng lời ("Dịch chương này"), agent tự làm các bước:
-
-- lập kế hoạch;
-- dò ngôn ngữ của truyện;
-- OCR, dịch theo ngữ cảnh mạch truyện, rồi vẽ bản dịch vào bong bóng thoại;
-- tự kiểm tra lỗi (tràn bong bóng, sai thuật ngữ, sai ngôn ngữ) và sửa;
-- **ghi nhớ tên nhân vật và văn phong theo từng bộ truyện**, dùng lại cho các chương sau.
-
-Extension vẫn giữ các tính năng dịch nhanh không cần AI: dịch 1 ảnh, dịch cả trang truyện tranh, dịch văn bản cả trang (truyện chữ, bài viết), dịch văn bản bôi đen.
-
-📄 Tài liệu ý tưởng, kiến trúc, luồng agent và kịch bản demo: **[docs/AGENT.md](docs/AGENT.md)**
-
-```
-Người dùng ──"Dịch chương này"──▶ Orchestrator (ReAct + tool-calling)
-                                   │ update_plan · inspect_page · ocr_image · translate_images · update_memory …
-                                   ▼
-            OCR (PaddleOCR) ─▶ Translator agent ─▶ vẽ lên ảnh ─▶ Reviewer agent ─▶ Terminologist agent
-                                   │                                                   │
-                                   └────────────── Bộ nhớ bộ truyện (glossary, văn phong, ngôn ngữ OCR) ◀┘
-```
+**Dịch truyện ngay trên trang web:** dịch 1 ảnh, dịch cả trang truyện tranh, dịch văn bản cả trang (truyện chữ, bài viết), dịch văn bản bôi đen. Dùng Google Translate hoặc mô hình AI chạy trên máy (Ollama).
 
 ## Cài đặt
 
@@ -32,45 +13,26 @@ Người dùng ──"Dịch chương này"──▶ Orchestrator (ReAct + tool-
 
 Sau khi sửa code: bấm nút ⟳ (Reload) của extension trong `chrome://extensions` rồi tải lại trang web.
 
-### 2. Mô hình AI cho agent (chọn 1 trong 2)
+## Ghi chú cho từng truyện
 
-**a) Chạy trên máy với Ollama (mặc định, miễn phí, không gửi dữ liệu ra ngoài)**
+Popup → ô **Ghi chú cho truyện này**. Tự lưu, mỗi bộ truyện một ghi chú, các chương dùng chung. Mỗi dòng một ý:
 
-1. Cài [Ollama](https://ollama.com) và mở ứng dụng.
-2. Tải mô hình có hỗ trợ tool-calling: `ollama pull qwen2.5:7b` (~4.7 GB, chạy tốt trên GPU 8 GB như RTX 3060 Ti).
-3. Mở agent → ⚙ → **Kiểm tra kết nối**.
-
-**b) Dùng API tương thích OpenAI (Gemini, Groq, OpenRouter…)**
-
-Mở agent → ⚙ → Nhà cung cấp: *Tương thích OpenAI*. Ví dụ với Gemini:
-
-- Địa chỉ API: `https://generativelanguage.googleapis.com/v1beta/openai`
-- Mô hình: `gemini-2.5-flash`
-- Nhập API key (chỉ lưu trên máy).
-
-## Dùng AI Agent
-
-1. Mở một chương truyện (manga / manhwa / webtoon), rồi mở agent bằng `Alt+Shift+A`, hoặc popup → **AI Agent dịch truyện**.
-2. Gõ yêu cầu, ví dụ:
-   - *Dịch toàn bộ chương này*
-   - *Dịch thử 3 ảnh đầu*
-   - *Nhân vật chính xưng "tao", gọi đối thủ là "mày". Dịch lại ảnh 4*
-   - *Bộ truyện này bạn đã nhớ những gì?*
-3. Theo dõi trong Side Panel: checklist kế hoạch, từng tool agent gọi, tiến độ từng ảnh, các lần agent tự kiểm tra (🔁) và báo cáo cuối.
-4. Nút 🧠 dùng để xem/sửa bộ nhớ của bộ truyện (thuật ngữ, văn phong, ngôn ngữ OCR đã học). Nút **Dừng** dùng để huỷ giữa chừng.
-5. Ngôn ngữ OCR được nhớ theo bộ truyện và theo trang web: lần sau agent dịch luôn, không dò lại. Nếu OCR ra kết quả kém (truyện mới khác ngôn ngữ), agent tự thử ngôn ngữ khác và dịch lại.
+| Ghi | Tác dụng | Bộ dịch |
+|---|---|---|
+| `Jinwoo -> Tần Vũ` | Đổi tên riêng (thay thẳng vào chữ gốc, không phân biệt hoa thường) | Google và Ollama |
+| `xưng ta - ngươi` | Người nói xưng "ta", gọi người nghe là "ngươi" | Ollama |
+| `he -> hắn` | Chỉ định cách dịch một đại từ (I, you, he, she, we, they) | Ollama |
+| Câu khác | Gửi nguyên cho mô hình, mô hình nhỏ có thể bỏ qua | Ollama |
 
 ## Kiểm thử
 
 Cần Node.js 20 trở lên. Extension không cần build; `package.json` chỉ dùng để chạy test.
 
 ```bash
-npm test          # 17 test: unit + vòng lặp agent với LLM giả lập
-npm run sim       # chạy agent với Ollama thật trên trang truyện giả lập (tiếng Anh)
-npm run sim:ko    # truyện tiếng Hàn, cài đặt OCR sai (eng) → agent phải tự dò ra tiếng Hàn
+npm test
 ```
 
-## Dịch nhanh (không cần AI)
+## Cách dùng
 
 | Việc | Cách làm |
 |---|---|
@@ -120,18 +82,13 @@ Lần đầu dùng mỗi ngôn ngữ, extension tải dữ liệu nhận dạng 
 
 | File | Vai trò |
 |---|---|
-| `agent/orchestrator.js` | **Agent điều phối**: vòng lặp ReAct, tự kiểm tra, rút gọn context |
-| `agent/tools.js` | 8 tool agent được gọi (JSON Schema) |
-| `agent/pipeline.js` | Sub-agent **Translator**, **Reviewer**, **Terminologist** |
-| `agent/memory.js` | Bộ nhớ dài hạn theo bộ truyện |
-| `agent/llm.js` | Kết nối LLM có tool-calling (Ollama / API tương thích OpenAI) |
-| `agent/sidepanel.*` | Giao diện chat với agent |
-| `tests/` | Unit test, test vòng lặp agent, mô phỏng với LLM thật |
+| `tests/` | Unit test cho phần ghi chú |
 | `manifest.json` | Khai báo extension (Manifest V3) |
+| `shared/note.js` | Đọc, lưu và áp dụng ghi chú theo bộ truyện |
 | `background.js` | Menu chuột phải, phím tắt, tải ảnh (+Referer qua declarativeNetRequest), gọi API dịch |
 | `offscreen/` | OCR: `detector.js` (mô hình tìm bong bóng / vùng chữ), `paddle.js` (đọc chữ bằng PaddleOCR), cắt ảnh dài, cắt ảnh dài, gom kết quả; `render-worker.js` (vẽ bản dịch trong Web Worker); `inpaint.js` (xoá chữ ngoài bong bóng bằng MI-GAN) |
 | `models/` | RT-DETR-v2 phát hiện bong bóng và chữ (Apache-2.0, ~11 MB) + MI-GAN xoá chữ trên nền tranh (MIT, ~28 MB), xem `models/README.md` |
-| `content/content.js` | Vẽ bản dịch đè lên ảnh, chế độ dịch cả trang, bong bóng dịch văn bản, API `agent:*` cho agent |
+| `content/content.js` | Vẽ bản dịch đè lên ảnh, chế độ dịch cả trang, bong bóng dịch văn bản |
 | `popup/` | Cửa sổ nổi (mở bằng icon extension, kéo đi đâu cũng được, bấm ra ngoài không tắt): bật/tắt dịch trang đang xem, ô dịch nhanh; cài đặt sau nút ⚙ |
 | `lib/` | onnxruntime-web (MIT), đóng gói sẵn để chạy offline |
 

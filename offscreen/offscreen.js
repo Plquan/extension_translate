@@ -317,7 +317,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 // ───────────────────────── Vẽ bản dịch (Web Worker riêng) ─────────────────────────
 // Content script gửi ảnh + kết quả OCR + bản dịch; worker xoá chữ gốc, viết chữ dịch, trả về ảnh PNG.
 // Chạy trong worker để không làm khựng trang truyện, cũng không chiếm luồng chính của offscreen
-// (popup/side panel dùng chung luồng đó).
+// (popup dùng chung luồng đó).
 
 let renderWorker = null;
 let renderSeq = 0;
@@ -337,7 +337,7 @@ function getRenderWorker() {
       );
     } else if (m.type === 'done') {
       renderJobs.delete(m.id);
-      if (m.error) job.reject(new Error(m.error)); else job.resolve({ dataUrl: m.dataUrl, report: m.report });
+      if (m.error) job.reject(new Error(m.error)); else job.resolve({ dataUrl: m.dataUrl });
     }
   };
   renderWorker.onerror = (e) => {
@@ -361,7 +361,7 @@ function renderInWorker(msg) {
   });
 }
 
-// Kết quả inpaint theo (ảnh, tập vùng chữ): Agent vẽ lại bản dịch nhiều lần trên cùng ảnh không phải chạy mô hình lại.
+// Kết quả inpaint theo (ảnh, tập vùng chữ): vẽ lại bản dịch trên cùng ảnh (đổi cỡ chữ) không phải chạy mô hình lại.
 const INPAINT_CACHE_MAX = 40;
 const inpaintCache = new Map(); // key → Promise<patches | null>
 

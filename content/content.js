@@ -441,7 +441,7 @@
   const LATIN_RE = /[a-zA-ZÀ-ɏ]/g, CYR_RE = /[Ѐ-ӿ]/g, THAI_RE = /[฀-๿]/g;
   const countRe = (t, re) => (t.match(re) || []).length;
 
-  /** Chất lượng một lượt OCR (cùng ngưỡng với agent/util.js assessOcr). */
+  /** Chất lượng một lượt OCR. */
   function ocrQuality(blocks) {
     let sum = 0, w = 0, noisy = 0;
     for (const b of blocks) {
@@ -797,7 +797,7 @@
   // Việc vẽ (xoá chữ gốc từng điểm ảnh, viết chữ dịch) chạy trong Web Worker của offscreen
   // (offscreen/render-worker.js) để trang truyện không khựng mỗi khi một ảnh dịch xong.
 
-  // Mỗi kết quả OCR một mã: offscreen dùng để nhớ kết quả inpaint khi Agent vẽ lại cùng ảnh nhiều lần
+  // Mỗi kết quả OCR một mã: offscreen dùng để nhớ kết quả inpaint khi vẽ lại cùng ảnh (đổi cỡ chữ)
   const ocrKeys = new WeakMap();
   function ocrKey(ocr) {
     let k = ocrKeys.get(ocr);
@@ -832,7 +832,7 @@
       fontOverride: settings.fontSize > 0 ? settings.fontSize * dispScale : 0,
     });
     if (!r || !r.ok) throw new Error((r && r.error) || 'Không vẽ được bản dịch');
-    return { blob: dataUrlToBlob(r.dataUrl), report: r.report };
+    return dataUrlToBlob(r.dataUrl);
   }
 
   // Chẩn đoán: in bảng OCR → bản dịch ra Console của trang (F12), để biết đoạn nào bị rớt ở bước nào.
@@ -842,7 +842,7 @@
       console.groupCollapsed(`[Dịch ảnh] ${ocr.width}×${ocr.height} · ${ocr.blocks.length} đoạn · ${engine || '?'} · ${src}`);
       console.table(ocr.blocks.map((b, i) => ({
         i, conf: b.conf, bong_bong: !!b.bubble, ocr: b.text.slice(0, 80),
-        dich: translations ? JSON.stringify((translations[i] ?? null)).slice(0, 80) : '(agent)',
+        dich: translations ? JSON.stringify((translations[i] ?? null)).slice(0, 80) : '',
       })));
       console.groupEnd();
     } catch (_) { /* chỉ để chẩn đoán */ }
@@ -899,7 +899,7 @@
         return 'empty';
       }
       logBlocks(img, ocr, translations, tr.engine);
-      const { blob } = await renderTranslated(dataUrl, ocr, translations, tr.targetLang, dispScaleOf(img, ocr));
+      const blob = await renderTranslated(dataUrl, ocr, translations, tr.targetLang, dispScaleOf(img, ocr));
       if (ov.state === 'destroyed') return 'skipped';
       ov.showResult(blob, ocr.width, ocr.height);
       ov.rerender = makeRerender(img, srcUrl, ocr, translations, tr.targetLang);
@@ -921,7 +921,7 @@
   function makeRerender(img, srcUrl, ocr, translations, targetLang) {
     return async () => {
       const dataUrl = await getImageDataUrl(img, srcUrl);
-      return (await renderTranslated(dataUrl, ocr, translations, targetLang, dispScaleOf(img, ocr))).blob;
+      return renderTranslated(dataUrl, ocr, translations, targetLang, dispScaleOf(img, ocr));
     };
   }
 
@@ -1659,167 +1659,6 @@
 
   dock.init().catch(() => {});
 
-  // ═════════════════════════ API cho AI Agent (side panel) ═════════════════════════
-  // Agent điều khiển trang qua các lệnh "agent:*" — đây là phần "tay chân" (tools) của agent trên trang web.
-
-  const agentApi = {
-    imgs: [],              // id - 1 → <img>
-    ids: new WeakMap(),    // <img> → id
-    cache: new Map(),      // id → { src, dataUrl, ocr: { [langs]: kết quả }, last }
-
-    idOf(img) {
-      let id = this.ids.get(img);
-      if (!id) { this.imgs.push(img); id = this.imgs.length; this.ids.set(img, id); }
-      return id;
-    },
-
-    get(id) {
-      const img = this.imgs[Number(id) - 1];
-      if (!img || !img.isConnected) throw new Error(`Không tìm thấy ảnh #${id} (trang đã thay đổi?). Hãy gọi list_images lại.`);
-      return img;
-    },
-
-    list() {
-      const all = [...document.images];
-      const pageTop = (img) => img.getBoundingClientRect().top + scrollY;
-      const imgs = all.filter((img) => pageMode.isCandidate(img))
-        .map((img) => ({ img, top: pageTop(img), left: img.getBoundingClientRect().left }))
-        .sort((a, b) => (a.top - b.top) || (a.left - b.left));
-      const lazyAttr = (img) => img.getAttribute('data-src') || img.getAttribute('data-original') || img.getAttribute('data-lazy-src');
-      const pending = all.filter((img) => img.isConnected && !pageMode.isCandidate(img) &&
-        ((!img.complete && img.getAttribute('src')) || (lazyAttr(img) && lazyAttr(img) !== img.getAttribute('src')))).length;
-      return {
-        images: imgs.map(({ img, top }) => {
-          const r = img.getBoundingClientRect();
-          const ov = overlays.get(img);
-          return {
-            id: this.idOf(img), w: img.naturalWidth, h: img.naturalHeight, top: Math.round(top),
-            visible: r.bottom > 0 && r.top < innerHeight, translated: !!(ov && ov.state === 'done'),
-          };
-        }),
-        pending,
-      };
-    },
-
-    /** Lớp phủ hiển thị trạng thái agent trên ảnh (không đè lên bản dịch đã có). */
-    busyOverlay(img, text) {
-      let ov = overlays.get(img);
-      if (ov && ov.state === 'done') return null;
-      if (ov && ov.state === 'error') { ov.destroy(); ov = null; }
-      if (!ov) ov = createOverlay(img, true);
-      ov.setStatus(text);
-      return ov;
-    },
-
-    async ocr({ id, langs, focus }) {
-      const img = this.get(id);
-      if (focus) img.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      const src = img.currentSrc || img.src;
-      let entry = this.cache.get(id);
-      if (!entry || entry.src !== src) { entry = { src, dataUrl: null, ocr: {}, last: null }; this.cache.set(id, entry); }
-      const ov = this.busyOverlay(img, '🤖 Agent: đang đọc chữ…');
-      if (!entry.dataUrl) entry.dataUrl = await getImageDataUrl(img);
-      const key = (langs || settings.ocrLangs).join('+');
-      if (!entry.ocr[key]) {
-        await send({ type: 'ensureOffscreen' });
-        const jobId = Math.random().toString(36).slice(2);
-        if (ov) { ov.jobId = jobId; overlaysByJob.set(jobId, ov); }
-        const r = await sendOcr({ target: 'offscreen', type: 'ocr', dataUrl: entry.dataUrl, langs: langs || ocrAuto.langs || settings.ocrLangs, jobId });
-        if (ov) overlaysByJob.delete(jobId);
-        if (!r.ok) throw new Error(r.error);
-        entry.ocr[key] = { width: r.width, height: r.height, blocks: r.blocks };
-      }
-      entry.last = entry.ocr[key];
-      if (ov && ov.state === 'busy') ov.setStatus('🤖 Agent: đã đọc chữ');
-      return {
-        width: entry.last.width, height: entry.last.height,
-        blocks: entry.last.blocks.map((b, i) => ({ i, text: b.text, conf: b.conf, bubble: !!b.bubble })),
-      };
-    },
-
-    async render({ id, translations, targetLang }) {
-      const img = this.get(id);
-      const entry = this.cache.get(id);
-      if (!entry || !entry.last) throw new Error(`Ảnh #${id} chưa được OCR`);
-      logBlocks(img, entry.last, translations || [], 'agent');
-      const ocr = entry.last;
-      const tl = targetLang || settings.targetLang;
-      const { blob, report } = await renderTranslated(entry.dataUrl, ocr, translations || [], tl, dispScaleOf(img, ocr));
-      const old = overlays.get(img);
-      if (old) old.destroy();
-      const ov = createOverlay(img, true);
-      ov.showResult(blob, ocr.width, ocr.height);
-      ov.rerender = async () => (await renderTranslated(entry.dataUrl, ocr, translations || [], tl, dispScaleOf(img, ocr))).blob;
-      return { report };
-    },
-
-    status({ id, text, clear, error }) {
-      const img = this.get(id);
-      const ov = overlays.get(img);
-      if (clear) { if (ov && ov.state === 'busy') ov.destroy(); return {}; }
-      if (error) {
-        if (ov && ov.state === 'done') return {};
-        (ov && ov.state === 'busy' ? ov : createOverlay(img, true)).fail(text);
-        return {};
-      }
-      this.busyOverlay(img, text);
-      return {};
-    },
-
-    clear({ ids }) {
-      let n = 0;
-      if (Array.isArray(ids) && ids.length) {
-        for (const id of ids) {
-          const img = this.imgs[Number(id) - 1];
-          const ov = img && overlays.get(img);
-          if (ov) { ov.destroy(); n++; }
-        }
-      } else {
-        for (const ov of [...overlays.values()]) { ov.destroy(); n++; }
-      }
-      return { cleared: n };
-    },
-
-    async loadMore() {
-      const before = this.list().images.length;
-      const startY = scrollY;
-      const se = document.scrollingElement || document.documentElement;
-      for (let k = 0; k < 80; k++) {
-        const prev = se.scrollTop;
-        window.scrollBy(0, innerHeight * 0.85);
-        await sleep(250);
-        if (se.scrollTop === prev) break;
-      }
-      await sleep(1200); // chờ ảnh lazy-load tải xong
-      window.scrollTo(0, startY);
-      await sleep(300);
-      const l = this.list();
-      return { images_before: before, images_now: l.images.length, images_still_loading: l.pending };
-    },
-
-    pageInfo() {
-      if (pageMode.active) pageMode.stop(false); // agent tự điều khiển, tắt chế độ dịch tự động
-      const h1 = document.querySelector('h1');
-      return {
-        url: location.href, title: document.title, lang: document.documentElement.lang || '',
-        heading: h1 ? h1.textContent.trim().slice(0, 120) : '',
-      };
-    },
-
-    async handle(msg) {
-      switch (msg.type) {
-        case 'agent:pageInfo': return this.pageInfo();
-        case 'agent:listImages': return this.list();
-        case 'agent:loadMore': return this.loadMore();
-        case 'agent:ocr': return this.ocr(msg);
-        case 'agent:render': return this.render(msg);
-        case 'agent:status': return this.status(msg);
-        case 'agent:clear': return this.clear(msg);
-        default: throw new Error('Lệnh agent không hợp lệ: ' + msg.type);
-      }
-    },
-  };
-
   // ═════════════════════════ DỊCH VĂN BẢN BÔI ĐEN ═════════════════════════
 
   let selIcon = null;
@@ -1960,14 +1799,6 @@
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg) return false;
-    if (typeof msg.type === 'string' && msg.type.startsWith('agent:')) {
-      if (window !== window.top) return false; // agent làm việc với khung chính
-      agentApi.handle(msg).then(
-        (r) => sendResponse({ ok: true, ...r }),
-        (e) => sendResponse({ ok: false, error: errMsg(e) })
-      );
-      return true;
-    }
     switch (msg.type) {
       case 'ping':
         sendResponse({ ok: true });

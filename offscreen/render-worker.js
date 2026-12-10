@@ -9,7 +9,7 @@
 //   ← { type: 'render', id, dataUrl, ocr, translations, targetLang, fontOverride }
 //   → { type: 'inpaint', id, regions }              (cần vẽ lại tranh dưới chữ ngoài bong bóng)
 //   ← { type: 'inpaintResult', id, patches | error } (patches: [{ x, y, w, h, url }] hoặc null)
-//   → { type: 'done', id, dataUrl, report } | { type: 'done', id, error }
+//   → { type: 'done', id, dataUrl } | { type: 'done', id, error }
 
 const lum = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -146,7 +146,6 @@ function planBubble(ctx, px, W, H, b, text, charMode) {
   const maxW = area.x1 - area.x0, maxH = area.y1 - area.y0;
   const startSize = Math.min(fontOverride || lineH * 1.0, maxH);
   const layout = layoutText(ctx, text, maxW, maxH, startSize, charMode, weight);
-  const fit = { overflow: layout.height > maxH + 1, scale: layout.size / Math.max(8, startSize) };
   const erase = b.lines.map((l) => clampBox(
     { x0: l.bbox.x0 - pad, y0: l.bbox.y0 - pad, x1: l.bbox.x1 + pad, y1: l.bbox.y1 + pad }, inner));
   for (const r of b.regions || []) erase.push(clampBox(r, inner));
@@ -162,7 +161,7 @@ function planBubble(ctx, px, W, H, b, text, charMode) {
   // → tô thẳng hình chữ nhật sẽ lem ra ngoài viền bong bóng.
   const interior = bubbleInterior(px, W, H, bub, ring.color, b.lines.map((l) => l.bbox));
   const textRects = b.lines.map((l) => l.bbox).concat(b.regions || []);
-  return { erase, interior, textRects, bubble: bub, box: area, ring, complex: false, fg, align: 'center', layout, innerPad: 0, fit };
+  return { erase, interior, textRects, bubble: bub, box: area, ring, complex: false, fg, align: 'center', layout, innerPad: 0 };
 }
 
 /** Bố cục cho chữ ngoài bong bóng (ảnh thường, chữ trên nền tranh). */
@@ -234,8 +233,6 @@ function planFree(ctx, px, W, H, b, text, charMode) {
     fg = lum(ring.color) > 140 ? [17, 17, 17] : [255, 255, 255];
   }
 
-  // Ghi nhận mức vừa khung trước khi nới (để Reviewer agent biết đoạn nào quá dài)
-  const fit = { overflow: layout.height > maxH + 1, scale: layout.size / Math.max(8, startSize) };
   // Tràn → nới vùng nền theo chiều dọc
   if (layout.height > maxH) {
     const extra = (layout.height - maxH) / 2 + 2;
@@ -248,7 +245,7 @@ function planFree(ctx, px, W, H, b, text, charMode) {
     ? b.lines.map((l) => ({ x0: l.bbox.x0 - mp, y0: l.bbox.y0 - mp, x1: l.bbox.x1 + mp, y1: l.bbox.y1 + mp }))
       .concat((b.regions || []).map((r) => ({ x0: r.x0 - 2, y0: r.y0 - 2, x1: r.x1 + 2, y1: r.y1 + 2 })))
     : null;
-  return { erase: [box], inpaintRects, box, ring, complex, fg, align, layout, innerPad, fit };
+  return { erase: [box], inpaintRects, box, ring, complex, fg, align, layout, innerPad };
 }
 
 /**
@@ -361,11 +358,6 @@ async function render({ id, dataUrl, ocr, translations, targetLang, fontOverride
   } finally {
     fontOverride = 0;
   }
-  // Báo cáo độ vừa khung từng đoạn: scale < 1 = chữ phải thu nhỏ, overflow = tràn khỏi vùng chữ
-  const report = items.map((it) => ({
-    i: it.idx, size: Math.round(it.layout.size), scale: Math.round(it.fit.scale * 100) / 100, overflow: it.fit.overflow,
-  }));
-
   // 0) Chữ ngoài bong bóng trên nền tranh → nhờ mô hình vẽ lại tranh bên dưới (lỗi thì quay về cách tô nền)
   let patches = null;
   const needInpaint = items.filter((it) => it.inpaintRects);
@@ -453,7 +445,7 @@ async function render({ id, dataUrl, ocr, translations, targetLang, fontOverride
   if (patches) for (const p of patches) p.img.close();
   const blob = await canvas.convertToBlob({ type: 'image/png' });
   // Tin nhắn chrome.runtime chỉ chở được JSON → trả về dạng data URL
-  return { dataUrl: new FileReaderSync().readAsDataURL(blob), report };
+  return { dataUrl: new FileReaderSync().readAsDataURL(blob) };
 }
 
 // Vẽ lần lượt từng ảnh: mỗi lượt giữ cả mảng điểm ảnh của ảnh (webtoon dài vài chục MB) → không chạy song song
